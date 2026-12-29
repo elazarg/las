@@ -225,6 +225,8 @@ python3 -m trials.13.replay
 
 [Trial 13](trials/13/README.md) checks single histories against the exact
 audit. [Trial 12](trials/12/README.md) covers the earlier finite examples.
-Optional [Lean proofs](research/contracts) cover the arithmetic
-of funding and the strategy argument for finite tables. The parser,
+Optional [Lean proofs](research/contracts) cover the arithmetic of
+funding, the strategy argument for finite tables and the
+[deviation criterion](research/contracts/README.md#which-deviations-survive-a-translation)
+illustrated by Odds and Evens. The parser,
 interpreter and translation to those tables are tested Python code.

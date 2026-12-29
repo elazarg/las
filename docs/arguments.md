@@ -68,6 +68,16 @@ baseline utility, that suffices. The example identifies exactly where
 this argument can fail. The [library comparison](design.md#what-replacement-preserves)
 uses a stronger condition when the named local interfaces agree.
 
+The [Lean argument](../research/contracts/README.md#which-deviations-survive-a-translation)
+proves this criterion and the counterexample for rational biases. Its
+[replay](../research/contracts/odds.py) checks the projections of all
+twelve LAS leaves. The source compiler and projection are tested Python
+code. With Lean 4.37.1 installed, run the following from the repo root.
+
+~~~sh
+python3 -m research.contracts.odds
+~~~
+
 ## 3. What can a single deviation establish?
 
 In [Divide](../examples/games/divide.las) every rational share from zero

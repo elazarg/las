@@ -1,14 +1,50 @@
 # What do the tables prove?
 
-The language runs without Lean. These two independent developments use
+The language runs without Lean. These three developments use
 Lean 4.37.1 and its standard library. Run them from the LAS root with
 the toolchain installed.
 
 ~~~sh
 lean +leanprover/lean4:v4.37.1 research/contracts/Funding.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Contracts.lean
+lean +leanprover/lean4:v4.37.1 research/contracts/Deviations.lean
 python3 -m research.contracts.replay
+python3 -m research.contracts.odds
 ~~~
+
+## Which deviations survive a translation?
+
+[Deviations.lean](Deviations.lean) models a game by a payoff function
+and a relation saying which profile changes a player can make alone.
+Let `s` be an equilibrium and `t` its translation. Suppose each player's
+baseline utility agrees. An original change **covers** a target change
+by the same player if the original change earns at least as much.
+
+- `transfer` proves that if every unilateral target change is covered,
+  `t` is a Nash equilibrium. The two profiles can inhabit different types.
+  Neither strategy space has to be enumerable.
+- `transfer_iff` gives the converse under the same assumptions when
+  staying with the original policy counts as a legal change. If `t` is
+  an equilibrium, staying at `s` already covers each target change.
+  The covering reply need only match the utility bound.
+- `Odds.same_law` proves that for every pair of rational biases, ignoring
+  a posted bit preserves the entire distribution of answer pairs.
+  `joint_nash` proves that fair play is a Nash equilibrium before posting.
+  `reacts_alone`, `gain` and `best_reaction` show that Odd alone can gain
+  exactly 26 against fair Even, and cannot gain more. `uncovered` proves
+  the failure of the coverage condition.
+
+[odds.py](odds.py) extracts all four leaves of each of three
+[LAS entries](../../examples/games/odds.las). Python checks the actors,
+bit menus, lack of additional chance, answer order and shape of the
+views. It sends the resulting decision round counts, Odd's signal and
+both awards to Lean. Lean checks them on every bit pair. It verifies
+that without a signal every response to observations induces a single
+bias. When the first bit is delivered, the extracted table admits a
+different response for each bit. The replay checks the equilibria and
+the gain against the resulting tables and reports theorem dependencies.
+The translated law concerns the two answers and awards. The observations
+themselves change.
 
 ## A continuation can spend money
 
@@ -74,5 +110,7 @@ The source translation, exploration, grouping of joint results,
 identification of moves and comparison of menus are Python computations.
 An incorrectly exported table would describe the wrong game to Lean.
 The [differential and enumeration tests](../../trials/12/README.md)
-exercise those boundaries. These are finite table theorems, with no
-formal verification of a LAS compiler, solver or network endpoint.
+exercise those boundaries. The general transfer criterion is independent
+of the representation of plays. Its specific applications here concern
+rational policies and finite outcomes. The compiler, solver and any
+network endpoint remain outside the formal proofs.
