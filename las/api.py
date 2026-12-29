@@ -13,6 +13,7 @@ from .handles import managed
 from .kernel import Game, InvalidGame
 from .machine import Function
 from .ownership import Ownership
+from .syntax import parse
 from .together import Together
 from .values import law, public
 from .vocabulary import Net, Payoff
@@ -197,12 +198,9 @@ class Modules:
             raise InvalidGame(f"cyclic or invalid LAS import: {path.name}")
         self.active.add(path)
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+            tree = parse(path.read_text(encoding="utf-8"), path.name)
         except (SyntaxError, OSError, UnicodeError) as exc:
             raise InvalidGame(f"cannot read {path.name}: {exc}") from exc
-        for child in ast.walk(tree):
-            if hasattr(child, "lineno"):
-                child.file = path.name
         symbols = {}
 
         def define(name, value):

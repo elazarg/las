@@ -28,6 +28,37 @@ gain from deviating alone. Each command takes an optional
 
 ## What does the player know?
 
+Here are two different rules for [Odds and Evens](../examples/games/odds.las).
+They share a scoring function. The winner gets 126 and the loser gets 74.
+
+~~~text
+bits = (0, 1)
+
+def awards(e, o):
+    return payoff(Even=126, Odd=74) if e == o else payoff(Even=74, Odd=126)
+
+game odds(Even, Odd):
+    simultaneous:
+        e = choose(Even, "bit", bits)
+        o = choose(Odd, "bit", bits)
+    return awards(e, o)
+
+game posted(Even, Odd):
+    e = choose(Even, "bit", bits, to=Odd)
+    o = choose(Odd, "bit", bits, knows=e)
+    return awards(e, o)
+~~~
+
+The indented block asks for both bits before either answer is available.
+The second program lets Odd read the first bit. Both give each player
+100 on average under uniform play. Odd can earn 126 in the second game
+by choosing the opposite bit.
+
+~~~sh
+python3 -m las.cli analyze examples/games/odds.las
+python3 -m las.cli analyze examples/games/odds.las --game posted
+~~~
+
 A move has one owner. Everyone can see the menu for their own move. That
 menu and the arrival of the prompt must already be determined by the
 owner's previous answers and the messages addressed to them. A private
@@ -478,6 +509,15 @@ choices would prevent reaching it. `report.replies["Ada"].against(profile)`
 is a playable profile with Ada's full unilateral best reply.
 
 ## Language reference
+
+Declare an entry with `game name(A, B):` or `form name(A, B):`. Inside
+the entry, place any `fund("Coin", A=1, B=0)` declarations first.
+Write `strategy name(player, prompt, menu, view):` for a profile.
+A `simultaneous:` or `lockstep:` block binds one distinct name per
+line to an effectful call. Every call reads the environment as it was
+before the block. The result names are available after the block.
+The decorator and expression forms used in earlier examples below
+compile to the same instructions.
 
 A file contains sibling imports, constants, procedures, games, forms,
 strategies and named compositions. Definitions are available in source order. Imports use
