@@ -53,7 +53,7 @@ class Tables(Together):
             requests = []
             for owner, fields in sorted(waiting.items()):
                 menu = spaces.small(spaces.Joint(tuple(fields)))
-                kind = spaces.IndexedDomain if spaces.compact(menu) else Domain
+                kind = spaces.DescribedDomain if spaces.compact(menu) else Domain
                 requests.append(Request(owner, "choose", kind(tuple, menu)))
 
             def respond(answers):
@@ -76,7 +76,7 @@ class Tables(Together):
         def policy(player, prompt, menu, view):
             if player != actor:
                 if spaces.compact(menu):
-                    return spaces.UniformPolicy(spaces.Uniform(menu))
+                    return spaces.IndexedPolicy(spaces.IndexedLaw(menu))
                 return equally_likely(player, prompt, menu, view)
             laws = []
             for table, label, values in _fields(menu):

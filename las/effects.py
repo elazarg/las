@@ -7,8 +7,8 @@ from . import spaces, staged
 from .forms import procedure
 from .kernel import Done, Draw, InvalidGame, Request, Reward, Round, Show, Step, Transfer, perform
 from .rights import Right, grant
-from .values import (audience, distribution, integer, items, key, menu, name, number, public,
-                     require)
+from .values import (audience, description, distribution, integer, items, key, menu, name,
+                     number, public, require)
 
 
 class SourceError(InvalidGame):
@@ -62,11 +62,13 @@ def request(player, label, values, *, knows=_MISSING, possible=_MISSING):
     if knows is not _MISSING:
         claims.append(Claim(public(knows), (knows,), known=True))
     if possible is not _MISSING:
-        require(len(items(possible)) == 2, "possible expects (fact, possible values)")
+        require(spaces.size(items(possible)) == 2, "possible expects (fact, possible values)")
         fact, domain = possible
-        require(items(domain) and (type(domain) is range
-                                   or len(set(map(key, public(domain)))) == len(domain)),
-                "expected distinct possible values")
+        if spaces.compact(domain):
+            menu(public(domain))
+        else:
+            require(items(domain) and len(set(map(key, public(domain)))) == len(domain),
+                    "expected distinct possible values")
         claims.append(Claim(public(fact), domain))
     args = (name(player), name(label), menu(values))
     return Query(*args, tuple(claims))
@@ -83,8 +85,11 @@ def announce(to, label, value):
 
 
 def draw(label, values, *, weights=None, to=_MISSING):
-    law = distribution(public(values), weights)
-    kind = spaces.UniformDraw if isinstance(law, spaces.Uniform) else Draw
+    try:
+        law = distribution(description(values), weights)
+    except spaces.NoSampler as exc:
+        raise InvalidGame(f"draw needs an explicit probability law, {exc}") from exc
+    kind = spaces.IndexedDraw if isinstance(law, spaces.IndexedLaw) else Draw
     return Step(kind(name(label), law), partial(announce, to, label))
 
 

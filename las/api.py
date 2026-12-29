@@ -16,7 +16,7 @@ from .machine import Function
 from .ownership import Ownership
 from .syntax import parse
 from .tables import Tables
-from .values import Scores, integer, law, public
+from .values import Scores, description, integer, law, public
 from .vocabulary import Net, Payoff
 
 
@@ -120,7 +120,7 @@ def _literal(node, kind):
     return node.value
 
 
-def _constant(expr, symbols, convert=public):
+def _constant(expr, symbols, convert=description):
     try:
         return convert(Compiler(symbols).expression(expr, set())({}))
     except SourceError:

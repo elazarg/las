@@ -34,16 +34,18 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
   its owner as a best reply than the chance bit. The second player gains
   26 from responding to a posted bit. See the [calculation](../../docs/design.md#the-smallest-working-example)
   for arbitrary independent biases.
-- The position replay agrees with the exhaustive audit on 56 exports,
-  3,650 legal histories and 1,651 player decision views. It branches through
+- The position replay agrees with the exhaustive audit on 58 exports,
+  3,657 legal histories and 1,655 player decision views. It branches through
   the public referee API, checking prompts, menus, transcripts, decision
   rounds, terminal results, utilities, balances, the full event log and
   chance weights with multiplicity. It visits the siblings in reverse order.
-  The two drivers share the event semantics. This tests the interfaces
+  It compares the uniform profile evaluator's exact joint law with the
+  one computed from the full contract. The drivers share the event semantics. This tests the interfaces
   and their traversal, and cannot catch every error in the shared code.
 - The replay includes unvalued forms. It skips the known invalid committee,
   the large [board experiment](../12/board.py), the large auction and
-  the indefinite rally. The earlier [compatibility test](../12/compatibility.py)
+  the indefinite rally, the rational pie division and the allocation
+  predicate. The earlier [compatibility test](../12/compatibility.py)
   compares directly with the previous interpreter on 39 exports with
   3,359 histories and one expected rejection.
 - With the seed above the rally finishes twice and stops once at a tie.
@@ -59,6 +61,18 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
   commitments and 65 simultaneous binary decisions by a shared player.
   Under the assumptions of [trial 06](../06/README.md), separate analyses
   suffice to compute and play the joint best reply in the last example.
+
+## Further tests after the initial protocol
+
+[Move spaces](../../tests/test_moves.py) separate validation of an actual
+move from the availability of any uniform sampler or finite listing.
+[Evaluation](../../tests/test_evaluation.py) tests the laws of individual
+policies and specified unilateral changes. On five finite exports it
+compares these laws directly with the full contract. For the scored games
+it also plays the strategies computed by the exhaustive solver and checks
+their actual gains. The [worked examples](../../docs/arguments.md) include
+a rational offer with a profitable deviation and a threat at an unreached
+decision.
 
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence

@@ -382,6 +382,61 @@ neither probabilities nor preferences. To ask for more decisions after the
 result, call an ordinary procedure in a new game, as in the [upgrade
 sale](../examples/library/auction.las).
 
+## Describe the legal moves
+
+A referee needs to test a proposed answer. Sampling an answer or
+enumerating every legal answer requires additional information.
+
+| Description | Accepted answer | Uniform policy and exhaustive search |
+|---|---|---|
+| `("Hold", "Sell")` | One of the listed alternatives | Both |
+| `integers(-5, 5)` | An integer in the closed interval | Both |
+| `vector(3, (0, 1))` | A tuple of three bits chosen as one action | Both |
+| `integers()`, `integers(0)` | Any integer, or any nonnegative integer | Supply a policy |
+| `rationals(0, 1)` | An exact fraction of any denominator, endpoints included | Supply a policy |
+| `rationals()`, `rationals(lo)` | Any exact number, optionally bounded below | Supply a policy |
+| `strings()` | A string, including the empty string | Supply a policy |
+| `where(moves, rule, arg)` | A move for which `rule(move, arg)` returns `True` | Supply a policy |
+
+Vectors, optional submissions and shared tables can also contain open
+move spaces. The referee validates the complete answer before applying
+it. The textual endpoint accepts fractions such as `2/7`. A LAS expression
+uses `2 / 7`. A Python client uses `Fraction(2, 7)`. Floats and Booleans
+are outside this domain.
+
+In [Districts](../examples/games/districts.las) a choice has three fields
+and must spend exactly the budget. The rule receives only the candidate
+and the listed parameters. They are part of the move description seen by
+the player. Keep private state out of those arguments. A rule is a named
+pure procedure. Give a terminating Boolean answer on every move in the
+base space. The author is responsible for making at least one move legal.
+
+~~~text
+def spends_exactly(plan, amount):
+    return sum(plan) == amount
+
+plans = where(vector(3, upto(100)), spends_exactly, 100)
+~~~
+
+The operator `where` supplies a validator. LAS does not infer a listing
+or a probability law from an arbitrary predicate. For a small instance,
+a comprehension such as `[p for p in vector(3, upto(4)) if spends_exactly(p, 4)]`
+provides an explicit listing. Every move of the vector is one player's
+coordinated choice. A `simultaneous:` block combines choices of different
+players.
+
+~~~sh
+python3 -m las.cli play examples/games/divide.las --player Proposer --strategy bargain
+python3 -m las.cli simulate examples/games/districts.las --strategy concentrate --seed 7 --trace
+~~~
+
+Uniform randomization over all rationals in an interval is undefined.
+If a strategy is needed and none is supplied, the CLI exits with code 4.
+The Python exception is `las.spaces.NoSampler`. A strategy can test
+`answer in menu`, return a legal move directly or mix over a specified
+finite set. The referee checks its proposed support. A `draw` must have a
+probability law. For example, `draw("share", (1 / 3, 1 / 2))` is legal.
+
 ## Try a strategy
 
 A `strategy` supplies a behavioral profile. It receives the player, the
@@ -422,6 +477,24 @@ python3 -m las.cli law examples/library/market.las --strategy trust --player Buy
 python3 -m las.cli play examples/library/three_cards.las --player Second --strategy bluff --seed 7
 python3 -m las.cli efg examples/library/three_cards.las > three_cards.efg
 ~~~
+
+`evaluate` follows only the positive-probability branches of chance and
+the supplied policies. It computes exact expectations when this traversal
+finishes. Add `--outcomes` for the distribution. Add
+`--deviation Role=strategy` to replace one player's entire policy,
+including decisions reached only after that change. Other players use
+the same rules at the same local views. They may act differently when
+they receive new information.
+
+~~~sh
+python3 -m las.cli evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve --outcomes
+python3 -m las.cli evaluate examples/games/rally.las --strategy straight
+python3 -m las.cli evaluate examples/games/odds.las --game posted --deviation Odd=react
+~~~
+
+A result applies to the policies tried. It does not validate behavior at
+unreached decisions or establish the knowledge claims, prompt consistency
+or optimality over the whole game. See the [worked arguments](arguments.md).
 
 `analyze` checks the proposed action distribution at **every** decision,
 including off-path ones. `baseline` is each player's expected payoff.
@@ -702,6 +775,27 @@ assert isinstance(prefix, Referee) and prefix.state.rounds == 1
 next_position = prefix.sample(rng)
 ~~~
 
+Each element of `position.decisions` exposes `player`, `prompt`, `menu`
+and `view`. Use `decision.accepts(x)` to check a candidate, `decision.size`
+to ask for a known finite cardinality (otherwise `None`), and
+`decision.distribution(profile)` for exact action weights at this view.
+`decision.sample(rng, profile)` takes one draw. A policy need only supply
+the decisions it actually faces during play.
+
+~~~python
+from fractions import Fraction
+from las.api import load
+from las.evaluation import deviate
+from las.runtime import begin
+
+m = load("examples/games/divide.las")
+game = m["divide"].game
+offer, = begin(game).decisions
+assert offer.size is None and offer.accepts(Fraction(7, 19))
+change = deviate(game, m["bargain"], "Proposer", m["halve"])
+assert change.gain == Fraction(1, 4)
+~~~
+
 `run(game, profile, rng=rng, steps=n, observe=callback)` samples up to `n`
 events. With no step bound it runs until return. A trusted callback sees
 `(before, after)` at each transition. Positions hold the private state,
@@ -739,7 +833,8 @@ works](design.md#reusing-a-public-position).
 Parsing checks syntax, names, call shapes and effect positions. Ownership
 is checked from game and strategy entries. Value types, projection, funding,
 knowledge claims and payoffs are checked on the reachable histories of
-the finite instance. A player's previous view must determine the next
+an instance when the exhaustive check succeeds. An open move space with
+no listing gives an inconclusive result. A player's previous view must determine the next
 request and menu, disclosure label or completion. Explicit disclosures
 may still leak secrets that were meant to be hidden.
 

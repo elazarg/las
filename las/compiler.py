@@ -6,14 +6,14 @@ import ast
 import inspect
 from dataclasses import replace
 
-from . import limits, values as v
+from . import limits, spaces, values as v
 from .effects import EFFECTS, Query, SourceError, fail, locate, request
 from .kernel import InvalidGame
 from .machine import Check, Evaluate, Function, Group, Jump, Loop, Test
 
 PURE = v.PURE | {"request": request}
 GROUPS = {"simultaneous", "lockstep", "schedule"}
-RESERVED = PURE.keys() | EFFECTS.keys() | GROUPS | {"together", "value"}
+RESERVED = PURE.keys() | EFFECTS.keys() | GROUPS | {"together", "value", "where"}
 
 
 def site(node):
@@ -104,7 +104,8 @@ class Compiler:
     def __init__(self, symbols):
         self.functions = {k: x for k, x in symbols.items() if isinstance(x, Function)}
         self.constants = {k: x for k, x in symbols.items()
-                          if type(x) in (int, bool, str, tuple, range, type(None), v.Fraction, v.Record)}
+                          if type(x) in (int, bool, str, tuple, range, type(None), v.Fraction, v.Record)
+                          or isinstance(x, spaces.Space)}
         self.code = []
         self.pure = True
         self.only_choices = True
@@ -130,7 +131,7 @@ class Compiler:
             return lambda env: x
         if isinstance(node, ast.Tuple):
             parts = tuple(map(read, node.elts))
-            return lambda env: tuple(f(env) for f in parts)
+            return lambda env: spaces.pack(tuple(f(env) for f in parts))
         if isinstance(node, ast.ListComp):
             expect(len(node.generators) == 1 and not node.generators[0].is_async, node,
                    "expected one finite generator")
@@ -148,7 +149,7 @@ class Compiler:
                     put(child, val)
                     if all(v.boolean(test(child)) for test in tests):
                         out.append(result(child))
-                return tuple(out)
+                return spaces.pack(tuple(out))
 
             return build
         if isinstance(node, ast.Subscript):
@@ -228,7 +229,18 @@ class Compiler:
             return lambda env: group.start(tuple(task(env) for task in tasks)), True
 
         primitive = label not in self.functions
-        if primitive:
+        if label == "where":
+            expect(not named and len(node.args) >= 2 and isinstance(node.args[1], ast.Name),
+                   node, "expected where(moves, predicate, ...)")
+            base, ref, *params = node.args
+            rule = self.functions.get(ref.id)
+            expect(rule is not None and rule.pure and len(rule.params) == 1 + len(params),
+                   ref, "expected a pure legality rule with the move as its first argument")
+            self.uses[ref.id] = rule
+            self.sites.append((at, label, ast.unparse(node)))
+            fn = lambda values, *args: v.restricted(values, rule, *args)
+            effectful = False
+        elif primitive:
             fn = PURE.get(label) or EFFECTS.get(label)
             expect(fn is not None, node, f"unknown procedure {label}")
             expect(not named or label in ("payoff", "record", "choose", "request", "draw"),
@@ -253,7 +265,8 @@ class Compiler:
                    f"{label} expects {len(callee.params)} positional arguments")
             effectful = not callee.pure
             fn = callee.run if effectful else callee.value
-        args = tuple(self.expression(x, scope) for x in node.args)
+        inputs = (base, *params) if label == "where" else node.args
+        args = tuple(self.expression(x, scope) for x in inputs)
         kwargs = {k: self.expression(x, scope) for k, x in named.items()}
 
         def invoke(env):

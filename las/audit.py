@@ -183,7 +183,7 @@ def check(game, *, decision=None, terminal=None, timing=False, max_steps=None,
 
             def decide(requests):
                 nonlocal attempt
-                budget.admit(complete + prod(spaces.size(m) for _, m, _ in requests))
+                budget.admit(complete + prod(spaces.search_size(m) for _, m, _ in requests))
                 for req, menu, _ in requests:
                     for claim in getattr(req, "knowledge", ()):
                         budget.admit(spaces.size(claim.expected))

@@ -49,7 +49,8 @@ def boolean(x):
 
 
 def items(x):
-    require(type(x) is tuple or spaces.compact(x), "expected a sequence")
+    require(type(x) is tuple or (spaces.compact(x) and spaces.cardinality(x) is not None),
+            "expected a sequence with a finite listing")
     return x
 
 
@@ -65,9 +66,19 @@ def public(x):
     elif type(x) is Record:
         for _, y in x.fields:
             public(y)
+    elif type(x) is spaces.Patched:
+        for _, y in x.edits:
+            public(y)
     else:
         require(type(x) in (int, bool, str, Fraction, type(None), range), "expected public data")
     return x
+
+
+def description(x):
+    """A constant may also describe moves. A descriptor is never wire data."""
+    if isinstance(x, (spaces.Scalar, spaces.Restricted, spaces.Vector)):
+        return x
+    return public(x)
 
 
 def key(value):
@@ -76,9 +87,23 @@ def key(value):
     if type(value) is int or type(value) in (str, Fraction, type(None), Record):
         return value
     if type(value) is tuple:
+        if len(value) > spaces.INLINE:
+            packed = spaces.pack(value)
+            if packed is not value:
+                return key(packed)
         return tuple(map(key, value))
     if type(value) is Submission:
         return (Submission, key(value.value))
+    if type(value) is spaces.Patched:
+        return (spaces.Patched, value.base, key(value.edits))
+    if type(value) is spaces.Vector:
+        return (spaces.Vector, value.length, key(value.entries))
+    if type(value) is spaces.Optional:
+        return (spaces.Optional, key(value.values))
+    if type(value) is spaces.Joint:
+        return (spaces.Joint, key(value.fields))
+    if type(value) is spaces.Restricted:
+        return (spaces.Restricted, value.rule, key(value.base), key(value.args))
     # Tag Booleans and foreign values such as floats from a Python endpoint.
     return (type(value), value)
 
@@ -125,9 +150,12 @@ def index(seq, i):
 def updated(seq, i, x):
     i = integer(i)
     index(items(seq), i)
-    if type(seq) is not tuple:
-        seq = tuple(seq)
-    return seq[:i] + (x,) + seq[i + 1:]
+    if type(seq) is range:
+        seq = spaces.Patched(seq, ())
+    if type(seq) is spaces.Patched:
+        return seq.updated(i, x)
+    require(type(seq) is tuple, "updated expects data, not a move descriptor")
+    return spaces.pack(seq[:i] + (x,) + seq[i + 1:])
 
 
 class _Rationals(Domain):
@@ -140,8 +168,15 @@ class _Rationals(Domain):
 
 
 def menu(values):
+    if type(values) is spaces.Patched:
+        edits = [number(x) for _, x in values.edits]
+        require(len(set(edits)) == len(edits) and not any(values.remaining(x) for x in edits),
+                "duplicate menu entry")
     if spaces.compact(values):
-        return spaces.IndexedDomain(type(values[0]), values)
+        kind = (int if type(values) is range else
+                Submission if isinstance(values, spaces.Optional) else
+                tuple if isinstance(values, (spaces.Joint, spaces.Vector)) else object)
+        return spaces.DescribedDomain(kind, values)
     for v in items(values):
         public(v.value if type(v) is Submission else v)
     require(values, "a decision needs a nonempty menu")
@@ -151,7 +186,9 @@ def menu(values):
 
 
 def options(values):
-    if type(values) is range:
+    if spaces.compact(values):
+        menu(description(values))
+        require(not accepts(values, None), "options reserves None for refusal")
         return spaces.Optional(values)
     require(None not in items(values), "options reserves None for refusal")
     return tuple(Submission(public(v)) for v in values) + (QUIT,)
@@ -160,10 +197,14 @@ def options(values):
 def distribution(values, weights=None):
     """Exact relative weights allow a finite law without decimal rounding."""
     values = menu(values).values
+    if spaces.cardinality(values) is None:
+        raise spaces.NoSampler(f"no uniform sampler for {values!r}, supply an explicit support")
     if weights is None:
         if spaces.compact(values):
-            return spaces.Uniform(values)
+            return spaces.IndexedLaw(values)
         weights = (1,) * len(values)
+    if isinstance(weights, (range, spaces.Patched)):
+        return spaces.IndexedLaw(values, weights)
     require(spaces.size(items(weights)) == spaces.size(values) and all(number(w) > 0 for w in weights),
             "expected one positive weight per alternative")
     total = sum(weights)
@@ -194,22 +235,30 @@ def action(menu, value, prompt):
     if type(menu) is range:
         if type(value) in (int, Fraction) and int(value) == value and int(value) in menu:
             return int(value)
-        raise InvalidGame(f"illegal answer to {prompt!r}")
-    if isinstance(menu, spaces.Indexed):
+        raise spaces.IllegalAction(f"illegal answer to {prompt!r}")
+    if isinstance(menu, spaces.Space):
         return menu.match(value, action, prompt)
     expected = key(value)
     for entry in menu:
         if key(entry) == expected:
             return entry
-    raise InvalidGame(f"illegal answer to {prompt!r}")
+    raise spaces.IllegalAction(f"illegal answer to {prompt!r}")
+
+
+def accepts(menu, value):
+    try:
+        action(menu, value, "move")
+        return True
+    except spaces.IllegalAction:
+        return False
 
 
 def law(result, alternatives):
     """Validate every proposed action, including nested types."""
     choices = result.law if type(result) is Mixture else ((result, Fraction(1)),)
-    if isinstance(choices, spaces.Uniform):
-        require(choices.fits(alternatives), "illegal action in uniform mixture")
-        return spaces.UniformPolicy(choices)
+    if isinstance(choices, spaces.IndexedLaw):
+        require(choices.fits(alternatives), "illegal action in mixture")
+        return spaces.IndexedPolicy(choices)
     return _actions(choices, alternatives, "illegal action")
 
 
@@ -228,7 +277,7 @@ def checked(profile):
     def policy(player, prompt, alternatives, view):
         result = profile(player, prompt, alternatives, view)
         message = f"invalid strategy at {player}.{prompt}"
-        if isinstance(result, spaces.UniformPolicy):
+        if isinstance(result, spaces.IndexedPolicy):
             require(result.law.fits(alternatives), message)
             return result
         require(isinstance(result, Mapping)
@@ -250,20 +299,50 @@ def upto(limit):
     return indices(limit + 1)
 
 
-def integers(low, high):
+_MISSING = object()
+
+
+def integers(low=_MISSING, high=_MISSING):
+    if high is _MISSING:
+        return spaces.Scalar("integers", None if low is _MISSING else integer(low))
     return spaces.small(range(integer(low), integer(high) + 1))
+
+
+def rationals(low=_MISSING, high=_MISSING):
+    if high is _MISSING:
+        return spaces.Scalar("rationals", None if low is _MISSING else number(low))
+    require(number(low) <= number(high), "empty rational interval")
+    return (low,) if low == high else spaces.Scalar("rationals", low, high)
+
+
+def vector(n, values):
+    n = integer(n)
+    require(n >= 0, "expected a nonnegative vector length")
+    entries = menu(description(values)).values
+    return spaces.Vector(n, entries) if n else ((),)
+
+
+def restricted(values, rule, *args):
+    return spaces.Restricted(menu(description(values)).values, rule, public(args))
 
 
 def extrema(op, xs):
     require(items(xs), "expected a nonempty sequence of numbers")
     if type(xs) is range:
         return xs.start if op is min else xs.stop - 1
+    if type(xs) is spaces.Patched:
+        base = xs.base if op is min else reversed(xs.base)
+        edited = {xs.base[i] for i, _ in xs.edits}
+        first = next(v for v in base if v not in edited)
+        return op(first, *(number(v) for _, v in xs.edits))
     return op(map(number, xs))
 
 
 def total(xs):
     if type(xs) is range:
         return spaces.size(xs) * (xs.start + xs.stop - 1) // 2
+    if type(xs) is spaces.Patched:
+        return reduced(total(xs.base) + sum(number(x) - xs.base[i] for i, x in xs.edits))
     return reduced(sum(map(number, items(xs))))
 
 
@@ -295,8 +374,8 @@ def divide(a, b):
 
 
 def contains(a, b):
-    if type(b) is range:
-        return type(a) is int and a in b
+    if spaces.compact(b):
+        return accepts(b, a)
     return any(same(a, v) for v in items(b))
 
 
@@ -305,6 +384,7 @@ ARITH = {ast.Add: add, ast.Sub: sub, ast.Mult: mul, ast.Div: divide,
 ORDER = {ast.Lt: lt, ast.LtE: le, ast.Gt: gt, ast.GtE: ge}
 PURE = {
     "upto": upto, "range": indices, "integers": integers,
+    "rationals": rationals, "strings": lambda: spaces.Scalar("strings"), "vector": vector,
     "len": lambda xs: spaces.size(items(xs)), "sum": total,
     "min": lambda xs: extrema(min, xs), "max": lambda xs: extrema(max, xs),
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),

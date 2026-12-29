@@ -12,7 +12,7 @@ from . import spaces
 from .api import FormGame
 from .kernel import (Domain, Done, Draw, Game, Outcome, Position, Reward, Round, Step,
                      _choices, _effect_scope, _initial, _outcome, equally_likely)
-from .values import action, checked, number, public, require
+from .values import accepts, action, checked, number, public, require
 
 
 def depth_first(visit, *root):
@@ -45,14 +45,34 @@ def transitions(game, node, state, observe, decisions, draws=lambda effect: effe
 class Decision:
     player: str
     prompt: str
-    menu: Sequence
+    menu: Sequence | spaces.Space
     view: tuple
 
-    def sample(self, rng, profile):
-        if profile is equally_likely:
-            return spaces.sample(self.menu, rng)
-        law = checked(profile)(self.player, self.prompt, self.menu, self.view)
-        return sample_law(law.items(), rng)
+    @property
+    def size(self):
+        """Exact number of alternatives when the game supplies a finite listing."""
+        return spaces.cardinality(self.menu)
+
+    def accepts(self, value):
+        """Check legality without consuming the decision or disclosing any reply."""
+        return accepts(self.menu, value)
+
+    def distribution(self, profile=equally_likely):
+        """Exact action probabilities for this player at this local view."""
+        try:
+            if profile is equally_likely:
+                if self.size is None:
+                    raise spaces.NoSampler(f"no uniform sampler for {self.menu!r}")
+                return spaces.IndexedLaw(self.menu)
+            law = checked(profile)(self.player, self.prompt, self.menu, self.view)
+            if isinstance(law, spaces.IndexedPolicy):
+                return law.items()
+            return tuple((a, Fraction(w)) for a, w in law.items() if w)
+        except spaces.NoSampler as exc:
+            raise spaces.NoSampler(f"{self.player}.{self.prompt} has {exc}") from exc
+
+    def sample(self, rng, profile=equally_likely):
+        return sample_law(self.distribution(profile), rng)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,8 +91,8 @@ def conclude(game, node, state):
 
 def sample_law(law, rng):
     """Sample an exact discrete law with one integer ticket."""
-    if isinstance(law, spaces.Uniform):
-        return spaces.sample(law.values, rng)
+    if isinstance(law, spaces.IndexedLaw):
+        return law.sample(rng)
     total = lcm(*(Fraction(w).denominator for _, w in law))
     ticket = rng.randrange(total)
     for value, w in law:
@@ -120,7 +140,7 @@ class Referee:
             reply = tuple(action(d.menu, reply[d.player], d.prompt) for d in requests)
         elif isinstance(event, Draw):
             require(reply is not _MISSING, f"expected a draw for {event.name!r}")
-            support = (event.law.values if isinstance(event.law, spaces.Uniform)
+            support = (event.law.values if isinstance(event.law, spaces.IndexedLaw)
                        else (x for x, _ in event.law))
             reply = action(support, reply, event.name)
         else:

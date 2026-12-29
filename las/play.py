@@ -1,10 +1,11 @@
 """A single player's endpoint. Whole-game verification is an explicit option."""
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 from random import Random
 from typing import Callable
 
-from . import spaces
+from . import render, spaces
 from .kernel import equally_likely
 from .protocols import QUIT, Submission
 from .runtime import Decision, Referee, begin
@@ -77,6 +78,28 @@ def start(game, player, *, opponents=equally_likely, seed=None, verify=False):
 
 def _read_action(menu):
     """Read one answer without expanding an interval or a table product."""
+    if isinstance(menu, spaces.Scalar):
+        if menu.kind == "strings":
+            return input("Text: ")
+        while True:
+            text = input(f"Value in {menu!r}: ").strip()
+            try:
+                return action(menu, Fraction(text), "value")
+            except (ValueError, ZeroDivisionError):
+                print(f"Enter a value in {menu!r}.")
+    if isinstance(menu, spaces.Restricted):
+        print(f"  Legal moves  {render.menu(menu)}")
+        while True:
+            value = _read_action(menu.base)
+            if value in menu:
+                return value
+            print(f"That move fails {menu.rule.name}. Try again.")
+    if isinstance(menu, spaces.Vector):
+        entries = []
+        for i in range(menu.length):
+            print(f"  Entry {i+1} of {menu.length}")
+            entries.append(_read_action(menu.entries))
+        return tuple(entries)
     if isinstance(menu, spaces.Joint):
         fields = []
         for table, label, values in menu.fields:
@@ -86,7 +109,8 @@ def _read_action(menu):
 
     optional = isinstance(menu, spaces.Optional)
     values = menu.values if optional else menu
-    if type(values) is range:
+    if (bounds := render.interval(values)) is not None:
+        values = bounds
         interval = f"{values.start}..{values.stop - 1}"
         while True:
             text = input(f"Value [{interval}]{' or quit' if optional else ''}: ").strip()
@@ -100,12 +124,16 @@ def _read_action(menu):
                 if value in values:
                     return Submission(value) if optional else value
             print(f"Enter an integer in {interval}." + (" Or enter quit." if optional else ""))
+    if optional:
+        if input("Enter quit to decline or press return to make a move: ").strip() == "quit":
+            return QUIT
+        return Submission(_read_action(values))
 
     count = spaces.size(menu)
     page, width = 0, 20
     while True:
         for i in range(page, min(count, page + width)):
-            print(f"  {i+1}. {menu[i]!r}")
+            print(f"  {i+1}. {render.value(menu[i])}")
         prompt = f"Choice [1..{count}, n/p for pages]: " if count > width else "Choice: "
         text = input(prompt).strip()
         if text == "n" and page + width < count:
@@ -124,7 +152,7 @@ def interactive(game, player, seed=None, opponents=equally_likely, *, verify=Fal
     printed = 0
     while True:
         for kind, label, value in current.view[printed:]:
-            print(f"  {kind} {label}  {value!r}")
+            print(f"  {kind} {label}  {render.value(value)}")
         if isinstance(current, Finished):
             print("Game complete.")
             return

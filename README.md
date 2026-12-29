@@ -78,6 +78,50 @@ python3 -m las.cli simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
 See the [referee API](docs/las.md#python-interface) for branching, resuming
 and writing a custom tool.
 
+## How much can we establish without solving a game?
+
+In [Divide](examples/games/divide.las) a proposer can offer **any
+rational share** of a pie. There is no smallest positive offer.
+
+~~~text
+game divide(Proposer, Responder):
+    share = choose(Proposer, "offer", rationals(0, 1), to=Responder)
+    accept = choose(Responder, "accept", (True, False), knows=share)
+    if accept:
+        return payoff(Proposer=1 - share, Responder=share)
+    return payoff(Proposer=0, Responder=0)
+~~~
+
+The proposed strategy offers one third or one half with equal probability.
+The responder accepts at least half. Change only the proposer to always
+offer half.
+
+~~~sh
+python3 -m las.cli evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve
+python3 -m las.cli evaluate examples/games/odds.las --game posted --deviation Odd=react
+~~~
+
+The first command shows an exact gain of **¼**. Three plays suffice, two
+under the original profile and one after the change. A single profitable
+deviation refutes equilibrium if the supplied policies are legal throughout.
+A failed attempt to improve gives no general guarantee. Use `analyze`
+to optimize over every alternative on a tractable finite game.
+
+The [districts example](examples/games/districts.las) lets a designer
+specify a rule for accepting a move. Each player allocates a budget
+among three districts. A strategy can propose a plan, a referee can
+check it and another analyzer can use the rule.
+
+~~~text
+def spends_exactly(plan, amount):
+    return sum(plan) == amount
+
+plans = where(vector(3, upto(100)), spends_exactly, 100)
+~~~
+
+[More on legal moves and strategies](docs/las.md#describe-the-legal-moves) ·
+[Worked arguments](docs/arguments.md)
+
 ## When is it worth telling the truth?
 
 A seller sees the quality of a book. The buyer sees the seller's claim.
@@ -202,13 +246,13 @@ python3 -m las.cli efg examples/library/channel.las > channel.efg
 
 ## Scope and verification
 
-LAS uses a trusted referee, finite choices, exact rational probabilities
-and perfect recall. Players observe their own answers and explicit
+LAS uses a trusted referee, fixed roles, exact arithmetic and perfect
+recall. Move spaces can be open. Built-in chance laws have finite support. Players observe their own answers and explicit
 disclosures. Physical timing and network behavior are outside the model.
 A completed audit covers every legal path. It can reuse positions in fully
-public games such as tic-tac-toe. Large private games can be expensive. The
-analyzer checks a supplied strategy profile or uniform play and computes
-best replies. Finding an equilibrium from scratch is a separate problem.
+public games such as tic-tac-toe. Large private games can be expensive. The exhaustive
+analyzer needs finite listings. Uniform play needs a finite menu with
+a uniform sampler. Supply a strategy for an open move space. Finding an equilibrium from scratch is a separate problem.
 
 ~~~sh
 python3 -m unittest discover

@@ -1,5 +1,6 @@
 from fractions import Fraction as F
 from random import Random
+from unittest.mock import Mock
 
 from las import api, audit, limits, runtime, spaces
 from las.kernel import InvalidGame
@@ -11,6 +12,51 @@ CAP = 10 ** 30
 
 
 class Intervals(Case):
+    def test_weighted_interval_sampling_and_sparse_rational_correction(self):
+        game = self.game(f"""
+            cap = {CAP}
+            weights = updated(integers(1, cap), 0, 1 / 2)
+            x = draw("weighted", range(cap), weights=weights)
+            return payoff(A=x, B=0)
+        """)
+        root = runtime.begin(game)
+        total = CAP * (CAP + 1) - 1
+        self.assertEqual(root.event.law[0], (0, F(1, total)))
+        self.assertEqual(root.event.law[-1], (CAP - 1, F(2 * CAP, total)))
+        for ticket, value in [(0, 0), (1, 1), (4, 1), (5, 2), (total - 1, CAP - 1)]:
+            rng = Mock()
+            rng.randrange.return_value = ticket
+            self.assertEqual(root.sample(rng).utilities[0], value)
+            rng.randrange.assert_called_once_with(total)
+        self.reject('x = draw("zero", range(2000), weights=range(2000))', 'positive weight')
+
+    def test_sparse_updates_do_not_expand_an_interval(self):
+        game = self.game(f"""
+            cap = {CAP}
+            base = upto(cap)
+            xs = updated(updated(base, 0, cap + 1), cap, -1)
+            assert len(xs) == cap + 1 and base[0] == 0
+            assert sum(xs) == sum(base) and min(xs) == -1 and max(xs) == cap + 1
+            assert -1 in xs and cap not in xs and 0 not in xs
+            assert updated(updated(xs, cap, cap), 0, 0) == base
+            x = choose(A, "move", xs)
+            return payoff(A=x, B=0)
+        """)
+        root = runtime.begin(game)
+        self.assertEqual(root.advance({"A": -1}).utilities, (-1, 0))
+        self.assertFalse(root.decisions[0].accepts(0))
+        self.reject('choose(A, "x", updated(upto(2000), 1, 2))', 'duplicate')
+
+    def test_intervals_and_comprehensions_agree(self):
+        game = self.game("""
+            xs = range(1100)
+            ys = [i for i in xs]
+            assert xs == ys and xs != updated(ys, 0, False)
+            assert [i if i != 6 else 9 for i in xs] == updated(xs, 6, 9)
+            return payoff(A=0, B=0)
+        """)
+        self.assertEqual(runtime.run(game).utilities, (0, 0))
+
     def test_auction(self):
         m = api.load(EXAMPLES / "games/auction.las")
         game = m["auction"].game

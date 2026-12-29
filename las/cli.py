@@ -7,7 +7,7 @@ from pathlib import Path
 from random import Random
 import sys
 
-from . import api, audit, description, efg, limits, runtime
+from . import api, audit, description, efg, evaluation, limits, render, runtime, spaces
 from .contracts import contract, funding, relink
 from .kernel import InvalidGame, Reward, Round, Show, Transfer, equally_likely
 from .play import interactive
@@ -30,11 +30,11 @@ def describe(symbols, name, table, as_json):
 def _event(row):
     effect = row[0]
     if len(row) == 4 and row[1] == "answer":
-        return f"{effect}.{row[2]} = {row[3]!r}"
+        return f"{effect}.{row[2]} = {render.value(row[3])}"
     if effect == "draw":
-        return f"draw {row[1]} = {row[2]!r}"
+        return f"draw {row[1]} = {render.value(row[2])}"
     if isinstance(effect, Show):
-        return f"show {effect.name} = {effect.value!r} to {', '.join(effect.audience)}"
+        return f"show {effect.name} = {render.value(effect.value)} to {', '.join(effect.audience)}"
     if isinstance(effect, Transfer):
         return f"pay {effect.amount} {effect.asset}  {effect.source} → {effect.target}"
     if isinstance(effect, Reward):
@@ -71,7 +71,7 @@ def simulate(game, strategy, label, args):
         form = isinstance(game, api.FormGame)
         print("Counts by result" if form else "Counts by payoff for " + ", ".join(game.players))
         for result, count in scores.most_common():
-            text = repr(result[0]) if form else "  ".join(map(str, result))
+            text = render.value(result[0]) if form else "  ".join(map(str, result))
             print(f"  {count}    {text}")
 
 
@@ -107,7 +107,7 @@ def views(game, player):
     audit.check(game, decision=collect)
     print(f"{len(entries)} decision views for {player}")
     for history, prompt, menu in entries:
-        print(f"  {history!r} → {prompt} {menu!r}")
+        print(f"  {render.value(tuple(history))} → {prompt} {render.menu(menu)}")
 
 
 def _frequencies(game, strategy, player):
@@ -141,9 +141,9 @@ def law(game, strategy, label, player):
     print(f"{label} probabilities of {title}")
     for outcome, mass in totals.most_common():
         if player is not None:
-            text = repr(tuple(outcome))
+            text = render.value(tuple(outcome))
         elif isinstance(game, api.FormGame):
-            text = repr(outcome[0])
+            text = render.value(outcome[0])
         else:
             text = "  ".join(map(str, outcome))
         print(f"  {mass}    {text}")
@@ -179,7 +179,40 @@ def analyze(table, strategy, label, at):
         if offer.values is None:
             print("    unreached")
         else:
-            print("    " + "  ".join(f"{x!r} {v}" for x, v in offer.values.items()))
+            print("    " + "  ".join(f"{render.value(x)} {v}" for x, v in offer.values.items()))
+
+
+def _strategy(symbols, name):
+    strategy = symbols.get(name)
+    if not isinstance(strategy, api.Strategy):
+        raise InvalidGame(f"expected a @strategy named {name!r}")
+    return strategy
+
+
+def evaluate(game, strategy, label, symbols, args):
+    if args.deviation is None:
+        reports = [(label, evaluation.evaluate(game, strategy))]
+        change = None
+    else:
+        actor, eq, name = args.deviation.partition("=")
+        require(eq and actor and name, "expected --deviation Role=strategy")
+        change = evaluation.deviate(game, strategy, actor, _strategy(symbols, name))
+        reports = [(label, change.baseline), (f"{actor} switches to {name}", change.changed)]
+    print("Exact for these policies. Only histories with positive probability were visited.")
+    for title, report in reports:
+        print(f"{title}    {report.histories} reached histories")
+        if report.expected is not None:
+            print("  Expected payoff    " + "    ".join(
+                f"{p} {u}" for p, u in zip(game.players, report.expected)))
+        if args.outcomes or report.expected is None:
+            totals = Counter()
+            for row, mass in report.law.items():
+                totals[row.returned if row.utilities is None else row.utilities] += mass
+            for row, mass in totals.most_common():
+                text = render.value(row[0]) if report.expected is None else "  ".join(map(str, row))
+                print(f"  {mass}    {text}")
+    if change is not None:
+        print(f"{change.player}    gain from this change {change.gain}")
 
 
 def _dispatch(args):
@@ -193,15 +226,15 @@ def _dispatch(args):
         label = "Uniform"
         if getattr(args, "strategy", None) is not None:
             label = args.strategy
-            strategy = symbols.get(label)
-            if not isinstance(strategy, api.Strategy):
-                raise InvalidGame(f"expected a @strategy named {label!r}")
+            strategy = _strategy(symbols, label)
         if args.command == "play":
             return interactive(table.game, args.player, args.seed, strategy, verify=args.checked)
         if args.command == "describe":
             return describe(symbols, name, table, args.json)
         if args.command == "simulate":
             return simulate(table.game, strategy, label, args)
+        if args.command == "evaluate":
+            return evaluate(table.game, strategy, label, symbols, args)
         if args.command == "analyze":
             return analyze(table, strategy, label, args.at)
         if args.command == "law":
@@ -230,6 +263,7 @@ def main(argv=None):
         ("describe", "list roles, funding and rule sites without playing"),
         ("play", "play one role against a strategy or uniform opponents"),
         ("simulate", "sample plays or prefixes under a strategy"),
+        ("evaluate", "evaluate specified policies exactly on their reachable histories"),
         ("check", "audit all legal histories"),
         ("analyze", "compute exact expected payoffs and best unilateral replies"),
         ("law", "compute exact probabilities of results or one player's final views"),
@@ -256,10 +290,14 @@ def main(argv=None):
             cmd.add_argument("--player", required=True)
         if action == "law":
             cmd.add_argument("--player", help="show the distribution of this player's views")
-        if action in ("analyze", "play", "law", "simulate"):
+        if action in ("analyze", "play", "law", "simulate", "evaluate"):
             cmd.add_argument("--strategy", help="a named strategy in this module")
         if action == "analyze":
             cmd.add_argument("--at", help="conditional values at this prompt")
+        if action == "evaluate":
+            cmd.add_argument("--deviation", metavar="ROLE=STRATEGY",
+                             help="compare one unilateral change to the supplied profile")
+            cmd.add_argument("--outcomes", action="store_true", help="show exact outcome probabilities")
         if action in ("play", "simulate"):
             cmd.add_argument("--seed", type=int)
         if action == "play":
@@ -290,6 +328,8 @@ def main(argv=None):
                 _dispatch(args)
     except limits.Inconclusive as exc:
         parser.exit(3, f"las: analysis inconclusive, {exc}. No verdict on the game.\n")
+    except spaces.NoSampler as exc:
+        parser.exit(4, f"las: {exc}. Supply a strategy with explicit moves.\n")
     except InvalidGame as exc:
         parser.exit(2, f"las: {exc}\n")
     except RecursionError:

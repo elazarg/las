@@ -56,7 +56,7 @@ def _fold(game, budget, leaf, branch):
         if state in cache:
             return cache[state]
 
-        budget.admit(spaces.size(req.domain.values))
+        budget.admit(spaces.search_size(req.domain.values))
         children = []
         histories = 0
         for answer in req.domain.values:
@@ -152,7 +152,7 @@ def _against_uniform(root, actor):
                 require(key(next(events, None)) == key(("show", name, answer)),
                         "missing public delivery")
         require(plan is not None and plan.player == actor and plan.prompt == prompt
-                and tuple(plan.children) == key(menu), "unexpected public request")
+                and tuple(plan.children) == tuple(map(key, menu)), "unexpected public request")
         return {plan.action: Fraction(1)}
     return policy
 

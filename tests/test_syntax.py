@@ -32,8 +32,8 @@ class Surface(Case):
             self.assertEqual(reply.gain, gain)
 
         s = api.load(GAMES / "odds.las")
-        joint, posted = s["odds"].game, s["posted"].game
-        for game, gain in [(joint, 0), (posted, 26)]:
+        joint, hidden, posted = (s[name].game for name in ("odds", "hidden", "posted"))
+        for game, gain in [(joint, 0), (hidden, 0), (posted, 26)]:
             report = audit.analyze(game)
             self.assertEqual(report.replies["Even"].baseline, 100)
             self.assertEqual(report.replies["Odd"].baseline, 100)
@@ -53,6 +53,7 @@ class Surface(Case):
 
         for p, q in product((0, F(1, 3), F(1, 2), 1), repeat=2):
             self.assertEqual(projection(joint, p, q), projection(posted, p, q))
+            self.assertEqual(projection(joint, p, q), projection(hidden, p, q))
 
     def test_both_spellings_have_identical_meaning(self):
         explicit = self.table("""

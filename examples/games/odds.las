@@ -12,6 +12,12 @@ game odds(Even, Odd):
     return awards(e, o)
 
 
+game hidden(Even, Odd):
+    e = choose(Even, "bit", bits)
+    o = choose(Odd, "bit", bits, possible=(e, bits))
+    return awards(e, o)
+
+
 game posted(Even, Odd):
     e = choose(Even, "bit", bits, to=Odd)
     o = choose(Odd, "bit", bits, knows=e)

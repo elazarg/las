@@ -11,18 +11,47 @@ GAMES = EXAMPLES / "games"
 
 
 class Commands(Case):
-    def run_cli(self, *args, bad=False, inconclusive=False):
+    def run_cli(self, *args, bad=False, inconclusive=False, no_sampler=False):
         out, err = StringIO(), StringIO()
+        expected = 4 if no_sampler else 3 if inconclusive else 2 if bad else 0
         with redirect_stdout(out), redirect_stderr(err):
-            if bad or inconclusive:
+            if expected:
                 with self.assertRaises(SystemExit) as exc:
                     cli.main(list(map(str,args)))
-                self.assertEqual(exc.exception.code, 3 if inconclusive else 2)
+                self.assertEqual(exc.exception.code, expected)
                 self.assertFalse(out.getvalue())
             else:
                 cli.main(list(map(str,args)))
                 self.assertFalse(err.getvalue())
-        return (err if bad or inconclusive else out).getvalue()
+        return (err if expected else out).getvalue()
+
+    def test_reachable_policies_and_explicit_deviation(self):
+        args = ("evaluate", GAMES / "divide.las")
+        self.assertIn("no uniform sampler", self.run_cli(*args, no_sampler=True))
+        outcome = self.run_cli(*args, "--strategy", "bargain", "--deviation", "Proposer=halve",
+                               "--outcomes")
+        self.assertIn("gain from this change 1/4", outcome)
+        self.assertNotIn("equilibrium", outcome)
+        self.assertIn("Role=strategy", self.run_cli(*args, "--deviation", "halve", bad=True))
+        self.assertIn("inconclusive", self.run_cli(*args, "--strategy", "bargain",
+                                                 "--max-histories", 1, inconclusive=True))
+        posted = self.run_cli("evaluate", GAMES / "odds.las", "--game", "posted",
+                              "--deviation", "Odd=react")
+        self.assertIn("gain from this change 26", posted)
+        self.assertIn("1    (True, True)", self.run_cli("evaluate", LIB / "two_bits.las",
+                                                      "--strategy", "heads"))
+
+    def test_play_open_spaces(self):
+        with patch("builtins.input", side_effect=["1/0", "too much", "5", "1/3"]):
+            text = self.run_cli("play", GAMES / "divide.las", "--player", "Proposer",
+                                "--strategy", "bargain")
+        self.assertIn("Game complete", text)
+        self.assertEqual(text.count("Enter a value in"), 3)
+        with patch("builtins.input", side_effect=["1", "1", "1", "50", "50", "0"]):
+            text = self.run_cli("play", GAMES / "districts.las", "--player", "Blue",
+                                "--strategy", "concentrate")
+        self.assertIn("fails spends_exactly", text)
+        self.assertIn("Game complete", text)
 
     def test_describe_without_running(self):
         path = self.file("wait", """
