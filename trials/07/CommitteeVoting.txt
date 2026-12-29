@@ -1,0 +1,4 @@
+Error: Pot conservation violation at terminal [Chair{p=BoolVal(v=true)} -> M1{v=Hidden(inner=BoolVal(v=false))} -> M2{v=Hidden(inner=BoolVal(v=true))} -> M1{v=BoolVal(v=false)} -> M2{v=BoolVal(v=true)}]:
+  Chair -> 30 (utility, net of deposit); M1 -> 0 (utility, net of deposit); M2 -> -50 (utility, net of deposit)
+  burn = 0
+  sum(utility) + burn = -20 (expected 0; equivalently sum(gross payouts) + burn == sum(deposits))

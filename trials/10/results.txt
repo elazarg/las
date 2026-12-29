@@ -1,0 +1,6 @@
+ElectronicMail: 12 histories, 4 decision views. First improves from -1/3 to 0.
+FOSG: 4 ordered outcomes, 2 decision views. Neutral and agreement callers matched.
+StochasticUniform: both starts, horizon 0, 1 histories each, 0 decision views each. Checked averages from totals.
+StochasticUniform: both starts, horizon 1, 6 histories each, 2 decision views each. Checked averages from totals.
+StochasticUniform: both starts, horizon 2, 36 histories each, 14 decision views each. Checked averages from totals.
+StochasticUniform: both starts, horizon 3, 216 histories each, 86 decision views each. Checked averages from totals.

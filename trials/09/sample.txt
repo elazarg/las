@@ -1,0 +1,2 @@
+3c214b97e54855b0dea5843e0fae5624a55990ff067dda7884dabe40343dda24 ../vegas/examples/EscrowContract.vg
+460406d5acaa34b5a45d9a2fe322d16c99ee2736bc457773ad304c1130dfcda8 ../vegas/examples/DoubleFlipLights.vg

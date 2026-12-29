@@ -1,0 +1,4 @@
+Bids matched explicit phases on 64 histories. B's best payoff 1/4 simultaneous, 3/8 sequential.
+Flat, both nested groups and a multi-actor branch match one three-player round.
+10 invalid groups rejected, including a second round on only one path.
+27 earlier game exports agree with the frozen interpreter. Committee still rejected.

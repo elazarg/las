@@ -1,0 +1,3 @@
+7 candidates
+1666019649dca3a8824f636ffff68d9a0e6de111dcec61501e694c4419c6958b ../vegas/examples/SpinTheDial.vg
+abf752af0ceb8dc3b9c1a4e2f516e6e2f684eebb31c973b19fe2325e0eefcda5 ../vegas/examples/RumorForwarding.vg

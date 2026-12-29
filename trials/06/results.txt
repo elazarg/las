@@ -1,0 +1,14 @@
+PrivacyNoise matched Vegas on 7 histories and 4 decision views.
+RandomLeader matched Vegas on 125 histories and 87 decision views.
+PrivacyNoise + market
+  56 histories. Projection, order and schedule passed.
+  equally_likely gains {'Owner': '269/18', 'Querier': '740/9'}
+  biased gains {'Owner': '47/9', 'Querier': '1985/18'}
+RandomLeader + market
+  1000 histories. Projection, order and schedule passed.
+  equally_likely gains {'V1': '127/54', 'V2': '50/27', 'V3': '50/27'}
+  biased gains {'V1': '509/243', 'V2': '175/243', 'V3': '25/54'}
+PrivacyNoise + RandomLeader
+  875 histories. Projection, order and schedule passed.
+  equally_likely gains {'Owner': '440/27', 'Querier': '2270/27', 'V3': '50/27'}
+  biased gains {'Owner': '1535/243', 'Querier': '53945/486', 'V3': '25/54'}

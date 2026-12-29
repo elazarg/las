@@ -1,0 +1,10 @@
+EscrowContract matched Vegas on 27 histories and 13 decision views.
+Buyer value against uniform play 425/9 and against biased play 785/18
+  Apply minus pass against a certain applicant 419/18
+  109 histories with recruitment. Both candidates matched all three quotes.
+  Full optimization and forced choices replayed for the first candidate.
+DoubleFlipLights matched Vegas on 81 histories and 42 decision views.
+P1 value against uniform play 30 and against biased play 350/9
+  Apply minus pass against a certain applicant 44/3
+  325 histories with recruitment. Both candidates matched all three quotes.
+  Full optimization and forced choices replayed for the first candidate.

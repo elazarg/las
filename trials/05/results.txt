@@ -1,0 +1,5 @@
+ClaimFraud incomplete. Legal terminal owes 210 from a pot of 200.
+UltimatumGame matched histories and information sets: (606, 203)
+principal: 202 decision views, best expected net payoff 2575/101, minimum recommendations 2
+blind: 1 decision views, best expected net payoff 50/101, minimum recommendations 1
+briefed: 202 decision views, best expected net payoff 2575/101, minimum recommendations 2

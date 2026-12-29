@@ -1,0 +1,7 @@
+CommitteeVoting incomplete. Vegas export failed. LAS rejected an unclosed pot.
+Centipede matched Vegas on 23 histories and 24 decision views.
+centipede 23 Alice baseline 20/27 best 100 gain 2680/27
+centipede 23 Bob baseline -20/27 best 100/3 gain 920/27
+meeting 184 Alice baseline 20/27 best 201/2 gain 5387/54
+meeting 184 Bob baseline -20/27 best 100/3 gain 920/27
+Unrestricted search and replay match the source analyses.

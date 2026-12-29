@@ -1,0 +1,14 @@
+EFG 2 R "PrivacyNoise" { "Owner" "Querier" }
+"Generated from EventGraph"
+
+p "" 2 1 "" { "true" "false" "Quit" } 0
+p "" 1 1 "" { "true" "false" "Quit" } 0
+t "" 1 "" { -10 10 }
+t "" 2 "" { -50 50 }
+t "" 3 "" { -100 100 }
+p "" 1 2 "" { "Quit" } 0
+t "" 4 "" { -100 100 }
+p "" 1 3 "" { "true" "false" "Quit" } 0
+t "" 5 "" { 100 -100 }
+t "" 6 "" { 100 -100 }
+t "" 7 "" { 100 -100 }

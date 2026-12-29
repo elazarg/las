@@ -1,0 +1,4 @@
+SpinTheDial matched histories and information sets: (81, 42)
+  Conflicting awards: old 8/25, new 0/36 public results
+  Observer continuation: 81 original paths, 9 cancellations
+RumorForwarding incomplete: 75 histories vs 65. All 10 extras open C after A chose false.

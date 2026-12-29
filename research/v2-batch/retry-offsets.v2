@@ -1,0 +1,13 @@
+use "offsets.vlib";
+pool steps 24 cells 4 frames 2 delivers ([], [8,8]) {
+  array data;
+  array offsets;
+  call book(data, offsets) as (job);
+  match job {
+    left  { call abandon(job) as (data, offsets); }
+    right { unpack job as data offsets; }
+  }
+  reserve offsets 2 { fill offsets 8; } else {}
+  drop data;
+  drop offsets;
+}

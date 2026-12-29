@@ -1,0 +1,3 @@
+Seat value 2/3. Application cost 3/8. 433 histories.
+Kai 1, Lee 0. Selection if applying 1/2. Apply minus pass -1/24. Best choice Pass.
+Kai 1/2, Lee 1/2. Selection if applying 7/12. Apply minus pass 1/72. Best choice Apply.

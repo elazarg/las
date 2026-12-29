@@ -1,0 +1,2 @@
+52d191dbeaf5462db6b186eac39f4487dd048e5d82a15a8b1c145cb2fcaf10ec ../vegas/examples/Centipede.vg
+47bbfc9ca8db08c41ac5e75a55e4d61ddb6662e7d9bfd6c364f14b7b7a302465 ../vegas/examples/CommitteeVoting.vg

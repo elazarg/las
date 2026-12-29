@@ -1,0 +1,3 @@
+5 candidates
+0342caa515a8ede7492e9bc0a2b2887b1789f1901fcb2df8cead424795f1cce3 ../vegas/examples/StakingSlashing.vg
+1601e908170af1181b9a47a9cd62b2dea043fe64d1b30179d5b49a4b88837d3d ../vegas/examples/MicropaymentChannel.vg

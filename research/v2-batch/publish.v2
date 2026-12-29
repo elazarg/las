@@ -1,0 +1,12 @@
+use "records.vlib";
+pool steps 27 cells 7 frames 2 delivers ([7,7,7], [8,8]) {
+  array data;
+  array offsets;
+  call book(data, offsets) as (job);
+  match job {
+    left  { call publish(job) as (data, offsets); }
+    right { unpack job as data offsets; }
+  }
+  drop data;
+  drop offsets;
+}

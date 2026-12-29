@@ -1,0 +1,12 @@
+rule     bond paths   Ada    Bo     filled   if full   complete
+lottery  1   17   10/11 10/11    120/121       1/2    60/121
+lottery  6   17    2/13  2/13     48/169         1    48/169
+queue    1    9       0     1          1       1/2       1/2
+queue    6    9       0     1          1         1         1
+one      1   10       1     1          1       1/2       1/2
+one      6   10       1     1          1         1         1
+Each lottery also has two pure entry equilibria with one designated volunteer.
+The queue has two Nash entry profiles. Only pass then take survives backward induction.
+All 24 pure entry profiles matched the reduced payoffs and best values.
+Private cost before entry, 36 histories. Apply minus pass: 3 at 0, -21/4 at 11.
+Completion 3/4. The unconditional late-cost summary no longer works.

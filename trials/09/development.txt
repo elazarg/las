@@ -1,0 +1,5 @@
+Trial 08 conditional values, mixed equilibria, and off-path queue passed.
+Repeated decisions and hidden market quality passed exhaustive plan checks.
+Two candidates with private alternatives and three with a common alternative passed.
+Same mean of one rival. Apply minus pass changes from -1/24 to 5/72.
+Large pool priced without expanding the contest.

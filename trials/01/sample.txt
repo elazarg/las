@@ -1,0 +1,4 @@
+31 eligible files
+57adf714e1aa165eab604cef0937e158b3424a8eb20a0fac8bb96d620d50b613 ../vegas/examples/BribedArbitrator.vg
+9f03474cb0598e963242683720e32a56c50173b751e50eb6047d93021baa3c48 ../vegas/examples/Puzzle.vg
+789a79b679af82499e0091ccacef0b70bee5db0b0c29b041c4c50533cc2d0b5e ../vegas/examples/DataAvailability.vg

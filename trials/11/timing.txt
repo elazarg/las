@@ -1,0 +1,3 @@
+Five invalid schedules rejected. The same actor can move in different rounds.
+Six explicit phases matched the scheduled procedures on all 289 paths.
+Both schedules and both players: best utility 1195/12 against uniform play.

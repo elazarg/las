@@ -1,0 +1,42 @@
+def odds(even, odd):
+    e, o = collect(request(even, "bit", BIT), request(odd, "bit", BIT))
+    tell((even, odd), "bits", (e, o))
+    point = 1 if e == o else -1
+    reward(even, "points", point)
+    reward(odd, "points", -point)
+    return e, o
+
+
+def market():
+    quality = sample("quality", QUALITIES)
+    tell((Seller,), "quality", quality)
+    claim = pick(Seller, "claim", CLAIM)
+    tell((Buyer,), "claim", claim)
+    answer = pick(Buyer, "buy", SALE)
+    if answer == "Buy":
+        pay(Coin, Buyer, Seller, 1)
+        pay(Lot, Seller, Buyer, 1)
+    return quality, claim, answer
+
+
+def auction():
+    va = sample("valueA", (1, 2))
+    tell((A,), "value", va)
+    vb = sample("valueB", (1, 2))
+    tell((B,), "value", vb)
+    a, b = collect(request(A, "bid", BID), request(B, "bid", BID))
+    winner, price = (A, b) if a >= b else (B, a)
+    pay(Coin, winner, Seller, price)
+    pay(Lot, Seller, winner, 1)
+    tell((A, B, Seller), "sold", (winner, price))
+    return va, vb, winner, price
+
+
+def quota():
+    left = 1
+    for player in (A, B, A):
+        taken = pick(player, "take", menu(left))
+        left = left - taken
+        tell((A, B), "take", (player, taken))
+        reward(player, "points", taken)
+    return left

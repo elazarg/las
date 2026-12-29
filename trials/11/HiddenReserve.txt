@@ -1,0 +1,4 @@
+Error: Pot conservation violation at terminal [Seller{r=Hidden(inner=IntVal(v=3))} -> Buyer{b=IntVal(v=3)} -> Seller{accept=BoolVal(v=true)} -> Seller{r=IntVal(v=3)}]:
+  Seller -> 0 (utility, net of deposit); Buyer -> 70 (utility, net of deposit)
+  burn = 0
+  sum(utility) + burn = 70 (expected 0; equivalently sum(gross payouts) + burn == sum(deposits))

@@ -1,0 +1,5 @@
+use "records.vlib";
+proc meddle(Batch job) {
+  open job;
+  seal job as Batch;
+}

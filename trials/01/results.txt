@@ -1,0 +1,7 @@
+BribedArbitrator mutant admitted by plain explorer, rejected by review: rounds promised at_most 2, observed 3
+BribedArbitrator  20/20 paths, 5 information sets, 22 plain + 4 contract lines (18.2%)
+Puzzle incomplete. Legal join (6,2,3): unfunded or invalid transfer Transfer(asset='wei', source='Pot', target='A', amount=100)
+DataAvailability mutant admitted by plain explorer, rejected by review: rounds promised at_most 3, observed 4
+DataAvailability  25/25 paths, 20 information sets, 26 plain + 4 contract lines (15.4%)
+Shared pot library 16 lines, used in both finite games
+Extra lines relative to plain game: median 16.8%, range 15.4% to 18.2%, sample SD 1.98 pp

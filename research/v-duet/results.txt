@@ -1,0 +1,9 @@
+V SHA-256 dfee692bcd6898ba09f5fefa43238e6d5db3809387c0a7fff020ac2b6f9914a5
+Both completion arms imply a length >= 1 and <= 0. Inline yield proved.
+primed-rejected.vlib:3: in 'primed', cannot prove ensures job.left
+  the analysis still allows another exit
+steps<=99 cells<=32 frames<=2
+portable admission across procedure changes (delivery checked by relink)
+minimum cells=11 for all larger pools steps=61 frames=2 drops=[[10],[],[20,30]]
+80 cancellation and completion cases matched the oracle and both traces.
+Zero restoration rejected by relink. Expected drops=[[10],[],[20,30]], observed drops=[[0],[],[20,30]]

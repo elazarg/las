@@ -1,0 +1,3 @@
+10 candidates
+4e6aa611155bfb001ef1573a872d09b3bb279c820001cc7b897bb9f7bc7c8566 ../vegas/examples/CongestionRouting.vg
+99c55eb803a8b34da06c714788487ce2602b4e59a48b4a2f25fdf39dcbda85cc ../vegas/examples/ThreeWayLotteryBuggy.vg

@@ -1,0 +1,5 @@
+Crossing offers: 25 histories, 4 schedules. Explicit round, settlement and strategy checks passed.
+Nested groups: 72 histories match across four ways to group the same calls.
+Two pending commitments: 25 paths, with independent cancellation or opening.
+Six invalid groups rejected, including a conflict first reached in round two.
+34 earlier game exports unchanged. Committee funding error retained.

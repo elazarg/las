@@ -1,0 +1,10 @@
+Hidden timing rejected before composition.
+Flat and both nested three-game analyses match full search and replay.
+Auction and market equilibrium reproduced from the two analyses.
+Owner gain 130/9 + 50/27 = 440/27
+  decision views 3 + 13 vs 37 joint
+  pure plans 6912 independent vs 14215144014964850688 joint
+Querier gain 740/9 + 50/27 = 2270/27
+  decision views 1 + 25 vs 73 joint
+  pure plans 589824 independent vs 2533274790395904 joint
+12 elections, derived only. 14551915228366851806640625 histories, V1 gain 200/9.

@@ -1,0 +1,4 @@
+Error: Pot conservation violation at terminal [R1{courteous=Hidden(inner=BoolVal(v=true))} -> R2{courteous=Hidden(inner=BoolVal(v=true))} -> R1{courteous=BoolVal(v=true)} -> R2{courteous=BoolVal(v=true)} -> R1{t=Hidden(inner=IntVal(v=0))} -> R2{t=Hidden(inner=IntVal(v=0))} -> R1{t=IntVal(v=0)} -> R2{t=IntVal(v=0)}]:
+  R1 -> 90 (utility, net of deposit); R2 -> 90 (utility, net of deposit)
+  burn = 0
+  sum(utility) + burn = 180 (expected 0; equivalently sum(gross payouts) + burn == sum(deposits))

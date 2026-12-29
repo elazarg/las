@@ -1,0 +1,2 @@
+59 histories. 9 cancellations with no opening, 50 ordered opening paths.
+Removing or duplicating cancellation was rejected.

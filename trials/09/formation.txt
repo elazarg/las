@@ -1,0 +1,3 @@
+Kai 0, Lee 1. Vacancy 0. No profitable unilateral deviation.
+Kai 1, Lee 0. Vacancy 0. No profitable unilateral deviation.
+Kai 1/2, Lee 1/2. Vacancy 1/4. No profitable unilateral deviation.

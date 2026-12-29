@@ -1,0 +1,12 @@
+V2 SHA-256 e6b897cd59e8c8412edbb493b3dce24a338a413078101e7b62e7709f79568d2d
+relinked client: at 5 cells, expected drops=[[],[8,8]], observed drops=[[],[]]
+retry minimum cells=7 for all larger pools steps=24 frames=2 drops=[[],[8,8]]
+retry-offsets minimum cells=4 for all larger pools steps=24 frames=2 drops=[[],[8,8]]
+early minimum cells=3 for all larger pools steps=24 frames=2 drops=[[],[8,8]]
+early-offsets minimum cells=3 for all larger pools steps=24 frames=2 drops=[[],[8,8]]
+minimum for cells>=2 draw=24 frames=2
+cells=2..3 draw=13 work=13 peak=2 frames=2 drops=[[],[]]
+cells=4..4 draw=16 work=16 peak=4 frames=2 drops=[[],[8,8]]
+cells=5..6 draw=19 work=19 peak=5 frames=2 drops=[[],[]]
+cells=7..inf draw=24 work=24 peak=7 frames=2 drops=[[],[8,8]]
+16 width pairs, 32 provider checks, 64 comparisons and 64 thresholds passed.

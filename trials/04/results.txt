@@ -1,0 +1,4 @@
+StakingSlashing incomplete: 310 owed, 300 funded. Both composition styles reject it.
+MicropaymentChannel matched histories and information sets: (115, 65)
+Chair: 115 approvals and 144 cancellations across 36 main commitment profiles.
+Both styles agree on 115 original and 259 supervised histories, menus, uniform laws and live checks.

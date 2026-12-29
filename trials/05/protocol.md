@@ -1,0 +1,16 @@
+# Trial 05 · Delegating a decision
+
+## Questions before selection
+
+The existing offer and inspection games are development material. They separately test delegation that moves the right to accept a deal and delegation that also transfers a physical token. Can another game reuse the same decision library? What does the right to answer buy an agent who lacks the original player's information?
+
+Use the first two previously unused Vegas games by [fixed hash order](select.py) among files matching a heuristic for at least two sequential public choices. I checked only the aggregate candidate count of six. This deliberately leaves the joint commitment family. Keep both selections in the results, even on a mismatch. Use the local standard library and Vegas EFG export as in prior trials. Limit each instance to 10,000 histories and one working session. Freeze the kernel, rights library, decision wrapper, reference comparator and measurement code before opening targets.
+
+I predict at least one fresh game will match the reference and permit delegation without changing the earlier game or the distribution function. I predict at least one blind delegation will either violate the local menu check or strictly reduce what the agent can obtain for the principal. A tie counts against this latter prediction if there is no other positive case.
+
+## Tests
+
+1. Translate the source with the last decision issued to its original player through the library. Keep each compound answer a single choice. Check all menus, decisions, information partitions, uniform path weights, payouts and balances against the independent Vegas EFG. Use the exported interpretation of quitting. Record any failed comparison or unavailable reference. The treatment requires the same designated last request once on every path.
+2. Replace only the controller of that request with an agent who holds no deposit, receives zero and optimizes the principal's payoff. The agent gets no earlier observations. Keep all original actions, withdrawal rules and payments. Check action-indexed utilities and uniform weights. Compare against a briefed agent with an explicit message constructed from facts known to the principal before the decision. Require the briefed version to recover the original decision partition. Test any menu leak with the ordinary kernel checker. A blind rejection is a finding, never a reason to prune legal choices.
+3. For each admitted version compute the best expected net payoff to the original principal with all earlier choices uniformly distributed. Maximize separately in each authorized final view and replay a maximizing policy. This measures one decision under a fixed prior, with no assumption of equilibrium. If all final menus are identical, find the smallest set of recommended actions that contains an optimal action for every original view. Each recommendation is one possible message from a trusted adviser. This last count is an analytical bound for attaining this payoff, not a proof of preserving all strategies.
+4. Record the boundary of each rule. Can the caller delegate without inspecting traces, altering payout identities or duplicating the choice logic? Separate a change of controller, a change of information and a change of economic rights. No claims about aesthetic preference or other game families.

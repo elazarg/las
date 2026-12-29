@@ -1,0 +1,267 @@
+"""Public driver for .las games and libraries, including dependency substitution."""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+
+from .compiler import Compiler, RESERVED, arguments, expect, keywords, named_call, site
+from .effects import SourceError, fail
+from .handles import managed
+from .kernel import Game, InvalidGame
+from .machine import Function
+from .ownership import Ownership
+from .together import Together
+from .values import law, public
+from .vocabulary import Net, Payoff
+
+
+@dataclass(frozen=True)
+class Strategy:
+    function: Function
+
+    def __call__(self, player, prompt, menu, view):
+        try:
+            return law(self.function.value(player, prompt, menu, tuple(view)), menu)
+        except InvalidGame as exc:
+            raise InvalidGame(f"{self.function.site}: strategy for {player}.{prompt} "
+                              f"after {view!r}: {exc}") from exc
+
+
+class FormGame(Game):
+    """A public referee result without preferences. No artificial zero scores."""
+
+
+@dataclass(frozen=True)
+class ChoiceGame(Game):
+    """The compiler found only direct choices and pure calculations."""
+    source: Function
+
+
+@dataclass(frozen=True)
+class Table:
+    function: Function
+    funds: dict
+    form: bool = False
+    valuation: Function | None = None
+
+    @cached_property
+    def game(self):
+        players = self.function.params
+
+        def utility(outcome):
+            if self.form:
+                raise InvalidGame("a game form needs a valuation for analysis")
+            value = outcome.result
+            if self.valuation is not None:
+                value = self.valuation.value(public(value))
+            if not isinstance(value, (Payoff, Net)):
+                fail((self.valuation or self.function).site, "return payoff(...) or net(asset)")
+            try:
+                return value.evaluate(players, self.funds, outcome)
+            except InvalidGame as exc:
+                message = str(exc)
+                if isinstance(value, Net) and type(value.asset) is str:
+                    for (asset, owner), end in outcome.balances:
+                        start = self.funds.get((asset, owner), 0)
+                        if asset == value.asset and owner not in players and start != end:
+                            message += f"\n  {asset} {owner} opened with {start}, closed with {end}"
+                fail((self.valuation or self.function).site, message)
+
+        if self.function.only_choices and not self.form:
+            return ChoiceGame(players, self.funds, self.function.run(*players), utility, self.function)
+        kind = FormGame if self.form else Game
+        return managed(kind(players, self.funds, self.function.run(*players), utility))
+
+    def analyze(self, *, timing=False):
+        from .audit import analyze
+        return analyze(self.game, timing=timing)
+
+
+@dataclass(frozen=True)
+class Product:
+    parts: dict
+    seats: dict
+
+    @cached_property
+    def game(self):
+        # Check promises while the individual requests are still visible.
+        from .audit import check
+        games = {}
+        for label, part in self.parts.items():
+            games[label] = part.game
+            check(games[label], timing=True)
+        return Together(seats=self.seats, **games).game
+
+    def analyze(self, *, timing=False):
+        # Synchronized tables need predictable local event times even
+        # when a caller is analyzing the product without a visible clock.
+        from .factored import combine
+        return combine(seats=self.seats, **{k: t.analyze(timing=True) for k, t in self.parts.items()})
+
+
+def _literal(node, kind):
+    expect(isinstance(node, ast.Constant) and type(node.value) is kind
+           and (kind is not str or node.value), node, f"expected literal {kind.__name__}")
+    return node.value
+
+
+def _product(node, symbols):
+    expect(named_call(node) == "together" and not node.args and node.keywords, node,
+           "expected together(table=game, ...)")
+    parts, seats = {}, {}
+    for label, slot in keywords(node).items():
+        expect(label != "seats", slot, "reserved table name")
+        target = slot
+        if isinstance(slot, ast.Call) and not slot.args:
+            target = slot.func
+            seats[label] = {role: _literal(val, str) for role, val in keywords(slot).items()}
+        expect(isinstance(target, ast.Name) and isinstance(symbols.get(target.id), (Table, Product)),
+               slot, "expected a game with optional role assignments")
+        expect(not getattr(symbols[target.id], "form", False), slot,
+               "attach a valuation before combining games")
+        parts[label] = symbols[target.id]
+    return Product(parts, seats)
+
+
+def _valued(node, symbols, ownership):
+    expect(len(node.args) == 2 and not node.keywords
+           and all(isinstance(x, ast.Name) for x in node.args), node,
+           "expected value(form, valuation)")
+    form, fn = (symbols.get(x.id) for x in node.args)
+    expect(isinstance(form, Table) and form.form, node, "expected a game form")
+    expect(isinstance(fn, Function) and fn.pure and len(fn.params) == 1, node,
+           "expected a pure valuation of one result")
+    ownership.root(fn, node)
+    return Table(form.function, form.funds, valuation=fn)
+
+
+def _definition(node, symbols, ownership):
+    params = arguments(node)
+    strategy, form, players, funds = False, False, (), {}
+    for i, decl in enumerate(node.decorator_list):
+        if i == 0 and isinstance(decl, ast.Name) and decl.id == "strategy":
+            expect(len(params) == 4 and len(node.decorator_list) == 1, node,
+                   "@strategy requires (player, prompt, menu, view)")
+            strategy = True
+        elif i == 0:
+            kind = named_call(decl)
+            expect(kind in ("game", "form") and decl.args and not decl.keywords and not params
+                   and all(isinstance(x, ast.Name) for x in decl.args), decl,
+                   "expected @game(roles) or @form(roles)")
+            form = kind == "form"
+            players = tuple(x.id for x in decl.args)
+            expect(len(set(players)) == len(players), decl, "duplicate role")
+        else:
+            expect(named_call(decl) == "fund" and len(decl.args) == 1 and decl.keywords,
+                   decl, "expected @fund(asset, ...)")
+            asset = _literal(decl.args[0], str)
+            for owner, amount in keywords(decl).items():
+                n = _literal(amount, int)
+                expect(n >= 0 and (asset, owner) not in funds, decl, "invalid or repeated funding")
+                funds[asset, owner] = n
+
+    compiler = Compiler(symbols)
+    fn = compiler.compile(node, players or params)
+    ownership.define(fn, node, compiler.functions)
+    if strategy:
+        expect(fn.pure, node, "a strategy must be pure")
+        ownership.root(fn, node)
+        return Strategy(fn)
+    if players:
+        ownership.root(fn, node)
+        return Table(fn, funds, form=form)
+    return fn
+
+
+class Modules:
+    """A fresh import graph per build. Resolve each sibling once, before use."""
+
+    def __init__(self, replacement=None):
+        self.loaded = {}
+        self.active = set()
+        self.ownership = Ownership()
+        self.redirect = {}
+        self.changed = False
+        if replacement is not None:
+            old, new = (Path(p).resolve() for p in replacement)
+            self.redirect[old] = new
+
+    def read(self, path):
+        path = path.resolve()
+        if path in self.loaded:
+            return self.loaded[path]
+        if path.suffix != ".las" or path in self.active:
+            raise InvalidGame(f"cyclic or invalid LAS import: {path.name}")
+        self.active.add(path)
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        except (SyntaxError, OSError, UnicodeError) as exc:
+            raise InvalidGame(f"cannot read {path.name}: {exc}") from exc
+        for child in ast.walk(tree):
+            if hasattr(child, "lineno"):
+                child.file = path.name
+        symbols = {}
+
+        def define(name, value):
+            expect(name not in symbols and name not in RESERVED, node,
+                   f"duplicate or reserved name {name}")
+            symbols[name] = value
+
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom):
+                expect(not node.level and node.module and node.module.isidentifier(), node,
+                       "import a sibling LAS module")
+                source = path.with_name(node.module + ".las").resolve()
+                expect(source.parent == path.parent, node, "import escapes sibling directory")
+                if source in self.redirect:
+                    source = self.redirect[source]
+                    self.changed = True
+                other = self.read(source)
+                for item in node.names:
+                    expect(item.name in other, node, f"unknown import {item.name}")
+                    define(item.asname or item.name, other[item.name])
+            elif isinstance(node, ast.FunctionDef):
+                define(node.name, _definition(node, symbols, self.ownership))
+            elif (isinstance(node, ast.Assign) and len(node.targets) == 1
+                  and isinstance(node.targets[0], ast.Name)):
+                expr = node.value
+                if isinstance(expr, ast.Call) and named_call(expr) == "together":
+                    value = _product(expr, symbols)
+                elif isinstance(expr, ast.Call) and named_call(expr) == "value":
+                    value = _valued(expr, symbols, self.ownership)
+                else:
+                    try:
+                        value = public(Compiler(symbols).expression(expr, set())({}))
+                    except SourceError:
+                        raise
+                    except (InvalidGame, ZeroDivisionError) as exc:
+                        fail(site(node), exc)
+                define(node.targets[0].id, value)
+            else:
+                fail(site(node), "expected a sibling import, constant, procedure, strategy or game")
+        self.active.remove(path)
+        self.loaded[path] = symbols
+        return symbols
+
+
+def load(path, *, replacement=None):
+    """Compile one entry file and its imports. A replacement is an (old, new) path pair."""
+    modules = Modules(replacement)
+    result = modules.read(Path(path))
+    if replacement and not modules.changed:
+        raise InvalidGame(f"{Path(replacement[0]).name} is not imported by {Path(path).name}")
+    return result
+
+
+def select(symbols, name):
+    value = symbols.get(name)
+    if not isinstance(value, (Table, Product)):
+        raise InvalidGame(f"expected a game named {name!r}")
+    return value
+
+
+def entry(path, name=None, *, replacement=None):
+    return select(load(path, replacement=replacement), name or Path(path).stem)
