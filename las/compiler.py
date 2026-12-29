@@ -1,4 +1,4 @@
-"""Compile the finite LAS statement and expression grammar. No host evaluation."""
+"""Compile the LAS statement and expression grammar. No host evaluation."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import ast
 import inspect
 from dataclasses import replace
 
-from . import values as v
+from . import limits, values as v
 from .effects import EFFECTS, Query, SourceError, fail, locate, request
 from .kernel import InvalidGame
 from .machine import Check, Evaluate, Function, Group, Jump, Loop, Test
@@ -104,10 +104,12 @@ class Compiler:
     def __init__(self, symbols):
         self.functions = {k: x for k, x in symbols.items() if isinstance(x, Function)}
         self.constants = {k: x for k, x in symbols.items()
-                          if type(x) in (int, bool, str, tuple, type(None), v.Fraction, v.Record)}
+                          if type(x) in (int, bool, str, tuple, range, type(None), v.Fraction, v.Record)}
         self.code = []
         self.pure = True
         self.only_choices = True
+        self.sites = []
+        self.uses = {}
 
     def expression(self, node, scope):
         """Build a pure reader of a frame. Effects have no evaluation order here."""
@@ -137,10 +139,12 @@ class Compiler:
             local = scope.union(pattern(gen.target))
             tests = tuple(self.expression(cond, local) for cond in gen.ifs)
             result = self.expression(node.elt, local)
+            at = site(node)
 
             def build(env):
                 child, out = env.copy(), []
-                for val in v.items(values(env)):
+                for n, val in enumerate(v.items(values(env)), 1):
+                    limits.iteration(n, at)
                     put(child, val)
                     if all(v.boolean(test(child)) for test in tests):
                         out.append(result(child))
@@ -171,16 +175,27 @@ class Compiler:
             numeric = v.integer if isinstance(node.op, (ast.FloorDiv, ast.Mod)) else v.number
             a, b = read(node.left), read(node.right)
             return lambda env: v.reduced(op(numeric(a(env)), numeric(b(env))))
-        if isinstance(node, ast.Compare) and len(node.ops) == 1:
-            a, b = read(node.left), read(node.comparators[0])
-            kind = type(node.ops[0])
-            if kind in v.ORDER:
-                op = v.ORDER[kind]
-                return lambda env: op(v.number(a(env)), v.number(b(env)))
-            if kind in (ast.In, ast.NotIn, ast.Eq, ast.NotEq):
-                op = v.contains if kind in (ast.In, ast.NotIn) else v.same
-                positive = kind in (ast.In, ast.Eq)
-                return lambda env: op(a(env), b(env)) == positive
+        if isinstance(node, ast.Compare):
+            first = read(node.left)
+            pairs = tuple((type(op), read(rhs)) for op, rhs in zip(node.ops, node.comparators))
+            expect(all(k in v.ORDER or k in (ast.In, ast.NotIn, ast.Eq, ast.NotEq)
+                       for k, _ in pairs), node, "unsupported comparison")
+
+            def compare(env):
+                a = first(env)
+                for kind, rhs in pairs:
+                    b = rhs(env)
+                    if kind in v.ORDER:
+                        matches = v.ORDER[kind](v.number(a), v.number(b))
+                    else:
+                        op = v.contains if kind in (ast.In, ast.NotIn) else v.same
+                        matches = op(a, b) == (kind in (ast.In, ast.Eq))
+                    if not matches:
+                        return False
+                    a = b
+                return True
+
+            return compare
         if isinstance(node, ast.Call):
             reader, effectful = self.call(node, scope)
             expect(not effectful, node, f"give {node.func.id} its own statement")
@@ -192,6 +207,8 @@ class Compiler:
         named = keywords(node)
         at = site(node)
         if label in GROUPS:
+            self.sites.append((at, label, ast.unparse(node.args[0])
+                               if label == "schedule" and node.args else ""))
             if label == "schedule":
                 names = tuple(named)
                 expect(len(names) >= 2 and len(node.args) == 1, node,
@@ -226,8 +243,12 @@ class Compiler:
             except TypeError as exc:
                 fail(at, f"{label} {exc}")
             effectful = label in EFFECTS
+            if effectful or label in {"request", "payoff", "scores", "net"}:
+                self.sites.append((at, label, ast.unparse(node)))
         else:
             callee = self.functions[label]
+            self.uses[label] = callee
+            self.sites.append((at, "call", ast.unparse(node)))
             expect(not named and len(node.args) == len(callee.params), node,
                    f"{label} expects {len(callee.params)} positional arguments")
             effectful = not callee.pure
@@ -273,11 +294,19 @@ class Compiler:
                 else:
                     continues = False
             elif isinstance(node, ast.For) and not node.orelse:
+                self.sites.append((at, "for", f"for {ast.unparse(node.target)} in {ast.unparse(node.iter)}"))
                 seq = self.expression(node.iter, scope)
                 self.code.append(None)
                 self.block(node.body, scope.union(pattern(node.target)))
                 self.code.append(Jump(pc))
                 self.code[pc] = Loop(seq, setter(node.target), len(self.code), at)
+            elif isinstance(node, ast.While) and not node.orelse:
+                self.sites.append((at, "while", "while " + ast.unparse(node.test)))
+                test = self.expression(node.test, scope)
+                self.code.append(None)
+                self.block(node.body, scope)
+                self.code.append(Jump(pc))
+                self.code[pc] = Test(test, len(self.code), at)
             elif isinstance(node, ast.Assert):
                 msg = f"assertion failed ({ast.unparse(node.test)})"
                 if node.msg is not None:
@@ -323,4 +352,5 @@ class Compiler:
     def compile(self, node, params):
         self.block(node.body, params)
         return Function(params, tuple(self.code), self.pure, site(node),
-                        only_choices=self.only_choices and not self.pure)
+                        only_choices=self.only_choices and not self.pure, name=node.name,
+                        sites=tuple(self.sites), uses=tuple(self.uses.items()))

@@ -211,12 +211,16 @@ class Players(Case):
         self.assertEqual([e[1] for e in buyer.view], ["claim"])
         with self.assertRaisesRegex(InvalidGame, "choose a player"):
             start(g, "Nobody")
+        broken = lambda *args: {"unknown": 1}
+        turn = start(g, "Seller", opponents=broken)
         with self.assertRaisesRegex(InvalidGame, "invalid strategy"):
-            start(g,"Seller",opponents=lambda *args:{"unknown":1})
+            turn.submit("Low")
+        with self.assertRaisesRegex(InvalidGame, "invalid strategy"):
+            start(g, "Seller", opponents=broken, verify=True)
         illegal = self.game("""
             n = draw("secret", (0,1))
             choose(A, "bid", upto(n))
             return payoff(A=0,B=0)
         """)
         with self.assertRaisesRegex(InvalidGame, "different next events"):
-            start(illegal, "B")
+            start(illegal, "B", verify=True)

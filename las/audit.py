@@ -11,14 +11,17 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
+from math import prod
 
-from .api import ChoiceGame, FormGame
+from . import limits, spaces
+from .api import ChoiceGame, CombinedGame, FormGame
 from .effects import SourceError
 from .factored import Analysis, Optimum
-from .kernel import (Done, InvalidGame, Outcome, Round, Show, Transfer, _choices, _initial, _outcome,
+from .kernel import (Done, InvalidGame, Round, Show, Transfer, _initial,
                      equally_likely)
 from .participation import Interface, _Cell, _Decision
-from .values import checked, key, public
+from .runtime import conclude, depth_first, transitions
+from .values import checked, key
 
 
 class View(tuple):
@@ -134,31 +137,38 @@ class _Views:
                                       f"got {tuple(seen.values())!r}")
 
 
-def check(game, *, decision=None, terminal=None, timing=False, max_steps=256, outcomes=False):
+@limits.exact
+def check(game, *, decision=None, terminal=None, timing=False, max_steps=None,
+          max_histories=None, outcomes=False):
     """Stream every legal leaf. Do not use partial output if the audit fails."""
-    if type(max_steps) is not int or max_steps < 0:
-        raise InvalidGame("expected a nonnegative step limit")
+    default = limits.current()
+    budget = limits.Limits(default.steps if max_steps is None else max_steps,
+                           default.histories if max_histories is None else max_histories,
+                           default.iterations)
+    if isinstance(game, CombinedGame):
+        for part in game.components:
+            check(part, timing=True, max_steps=budget.steps, max_histories=budget.histories)
     if isinstance(game, ChoiceGame) and decision is None and terminal is None:
         from .public import summarize
-        summary = summarize(game, max_steps, outcomes)
+        summary = summarize(game, budget.steps, outcomes, budget=budget)
         if summary is not None:
             return summary
     views = _Views(game.players, timing, decision)
     schedules = Counter()
     scores = Counter() if outcomes else None
+    complete = 0
 
     def visit(node, state, prefixes, mass, rounds, remaining):
+        nonlocal complete
         attempt = None
         try:
             if isinstance(node, Done):
+                complete += 1
+                budget.admit(complete)
                 for player, prefix in prefixes.items():
                     views.event(player, prefix, state, ("end",))
-                if isinstance(game, FormGame):
-                    outcome = Outcome(public(node.value), tuple(sorted(state.balances.items())),
-                                      state.rewards, state.trace, tuple(state.views.items()), state.rounds)
-                    utilities = None
-                else:
-                    outcome, utilities = _outcome(game, node, state)
+                result = conclude(game, node, state)
+                outcome, utilities = result.outcome, result.utilities
                 if terminal is not None:
                     terminal(outcome, utilities, mass, rounds)
                 if outcomes:
@@ -166,14 +176,17 @@ def check(game, *, decision=None, terminal=None, timing=False, max_steps=256, ou
                 schedules[rounds] += 1
                 return
             if not remaining:
-                raise InvalidGame("bounded explorer exhausted its step limit")
+                raise limits.Inconclusive(f"step limit {budget.steps} exceeded")
             effect = node.effect
             if isinstance(effect, Round):
                 rounds += (tuple((r.player, r.name) for r in effect.requests),)
 
             def decide(requests):
                 nonlocal attempt
+                budget.admit(complete + prod(spaces.size(m) for _, m, _ in requests))
                 for req, menu, _ in requests:
+                    for claim in getattr(req, "knowledge", ()):
+                        budget.admit(spaces.size(claim.expected))
                     views.ask(req, menu, state, prefixes[req.player], getattr(node, "site", ""))
                 for answers in product(*(m for _, m, _ in requests)):
                     attempt = answers
@@ -181,11 +194,12 @@ def check(game, *, decision=None, terminal=None, timing=False, max_steps=256, ou
 
             def draws(draw):
                 nonlocal attempt
+                budget.admit(complete + spaces.size(draw.law))
                 for value, weight in draw.law:
                     attempt = (value,)
                     yield value, weight
 
-            for child, updated, chance in _choices(game, node, state, _ignore, decide, draws):
+            for child, updated, chance in transitions(game, node, state, _ignore, decide, draws):
                 ids = prefixes
                 if isinstance(effect, Round):
                     ids = prefixes.copy()
@@ -197,10 +211,7 @@ def check(game, *, decision=None, terminal=None, timing=False, max_steps=256, ou
                     for p in effect.audience:
                         views.event(p, prefixes[p], state, ("show", effect.name))
                         ids[p] = views.child(prefixes[p], effect.value)
-                visit(child, updated, ids, mass if chance == 1 else mass * chance,
-                      rounds, remaining-1)
-        except _PathError:
-            raise
+                yield child, updated, ids, mass if chance == 1 else mass * chance, rounds, remaining-1
         except InvalidGame as exc:
             at = getattr(node, "site", "") if not isinstance(exc, SourceError) else ""
             # A failure inside resume happens before the kernel yields the
@@ -220,16 +231,12 @@ def check(game, *, decision=None, terminal=None, timing=False, max_steps=256, ou
                 if balance < effect.amount:
                     detail += (f"\n  {effect.asset} {effect.source} has {balance}, "
                                f"short by {effect.amount - balance}")
-            raise _PathError((f"{at}: " if at else "") + detail
-                             + (f"\n  path: {trace}" if trace else "")) from exc
+            raise InvalidGame((f"{at}: " if at else "") + detail
+                              + (f"\n  path: {trace}" if trace else "")) from exc
 
-    visit(game.program, _initial(game), views.roots, Fraction(1), (), max_steps)
+    depth_first(visit, game.program, _initial(game), views.roots, Fraction(1), (), budget.steps)
     views.finish()
     return Summary(schedules.total(), views.counts, schedules, scores)
-
-
-class _PathError(InvalidGame):
-    pass
 
 
 def _ignore(*args):
@@ -268,6 +275,7 @@ def export(game, *, timing=False):
     return Decisions(game.players, tuple(decisions), cells, result.histories)
 
 
+@limits.exact
 def analyze(game, profile=equally_likely, *, timing=False):
     if isinstance(game, ChoiceGame) and profile is equally_likely:
         from .public import analyze_uniform

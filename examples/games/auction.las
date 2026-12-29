@@ -1,0 +1,26 @@
+# Two independent values and two bids, each from a trillion and one amounts.
+cap = 1_000_000_000_000
+amounts = upto(cap)
+
+
+game auction(A, B, Seller):
+    fund("Coin", A=cap, B=cap)
+    fund("Lot", Seller=1)
+    a = draw("value", amounts, to=A)
+    b = draw("value", amounts, to=B)
+    simultaneous:
+        x = choose(A, "bid", amounts, knows=a)
+        y = choose(B, "bid", amounts, knows=b)
+
+    winner = A if x >= y else B
+    price = min((x, y))
+    pay("Coin", winner, Seller, price)
+    pay("Lot", Seller, winner, 1)
+    show((A, B, Seller), "sold", (winner, price))
+    return payoff(A=a - price if winner == A else 0,
+                  B=b - price if winner == B else 0,
+                  Seller=price)
+
+
+strategy truthful(player, prompt, menu, view):
+    return last(view, "value")

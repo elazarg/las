@@ -1,4 +1,4 @@
-# LAS · A small language for finite games
+# LAS · A language for games
 
 Run the following commands from the repository root with Python 3.10 or newer.
 The interpreter uses only the standard library. A game and all its libraries
@@ -25,6 +25,42 @@ analyst and have no probability weighting. `analyze` gives each player's
 expected utility, optimum against the supplied opponents and possible
 gain from deviating alone. Each command takes an optional
 `--game name`. The default is the filename without its extension.
+
+## One play or the whole game
+
+Use `describe` for a static inventory of a game or form, including its
+roles, accounts, procedures and rule sites. Add `--json` for tools. The
+inventory follows calls to imported procedures. A site can be conditional
+or unreachable. Loading a module evaluates its constants, without invoking
+the entry procedure.
+
+Use `simulate` to sample one history or several independent plays.
+`--trace` is for the referee. It includes private draws and answers and
+prints a joint round on one line. `--steps` stops each play after a number
+of referee events. A cutoff has no utility. Only finished plays enter the
+reported counts. Use a seed to replay a sample with the same interpreter.
+
+~~~sh
+python3 -m las.cli describe examples/games/auction.las
+python3 -m las.cli simulate examples/games/auction.las --trace --strategy truthful --seed 7
+python3 -m las.cli simulate examples/games/rally.las --trace --steps 6 --runs 3 --seed 2
+~~~
+
+The [auction](../examples/games/auction.las) uses the same `cap` in the
+bidding rules and the opening balances. A uniform draw from `upto(cap)`
+uses an integer ticket. A bidder can enter a large bid directly. Neither
+operation needs to build a list of bids. The [rally](../examples/games/rally.las)
+uses `while -2 < lead < 2:` to let the rules determine when play ends.
+Each rally has three events, a simultaneous decision, a point reward
+and a public score update.
+
+`play` and `simulate` validate the actual answers, obligations, payments,
+assertions and terminal result along the path they take. A different
+answer may lead to a failure. Knowledge and the consistency of prompts
+across indistinguishable histories require a separate audit. Use
+`play --checked` for that audit, including all opponent decisions, before
+the first turn. Otherwise a faulty game may leak information through the
+request it presents.
 
 ## What does the player know?
 
@@ -296,8 +332,9 @@ history. Each keeps its own accounts. A player's utilities add.
 `check` enumerates the combined program. Use `check --timing` on a component
 to require that each player's previous view already determines the round
 of their next request or disclosure. A standalone player has no clock.
-Inside `together` a second table could provide one. Both component checks
-and factored analyses enforce this condition automatically.
+Inside `together` a second table could provide one. A whole-product audit
+and the factored analysis check this condition on every component.
+Ordinary play synchronizes the tables without first proving it.
 
 With uniform play and no `--at` query, `analyze` solves the components
 and combines the results using the [trial 06 argument](../trials/06/README.md).
@@ -317,7 +354,7 @@ or a cross-game bonus must be modeled inside a single game.
 
 ## Separate the rules from the scores
 
-When the interaction itself is what you want to reuse, a `@form`
+When the interaction itself is what you want to reuse, a `form`
 returns ordinary data to the referee. It supports `check`, `law`, `views`,
 `rounds`, `play`, `resources`, `compare` and `relink`. You can add a
 valuation later. In [two_bits.las](../examples/library/two_bits.las)
@@ -337,7 +374,7 @@ def opposite_goals(pair):
 pennies = value(two_bits, opposite_goals)
 ~~~
 
-A valuation is a pure function of one result returning `payoff` or `net`.
+A valuation is a pure function of one result returning `payoff`, `scores` or `net`.
 No player learns the return value unless the interaction discloses it.
 `check --outcomes` is for the analyst. It counts legal histories by return
 value for a form and by utility vector for a scored game. Counts give
@@ -347,7 +384,7 @@ sale](../examples/library/auction.las).
 
 ## Try a strategy
 
-A `@strategy` supplies a behavioral profile. It receives the player, the
+A `strategy` supplies a behavioral profile. It receives the player, the
 prompt, the ordered menu and the player's local history. Use a condition
 on the player to vary behavior by role. Return one action or a mixture.
 For instance, the [three-card game](../examples/library/three_cards.las)
@@ -516,22 +553,25 @@ Write `strategy name(player, prompt, menu, view):` for a profile.
 A `simultaneous:` or `lockstep:` block binds one distinct name per
 line to an effectful call. Every call reads the environment as it was
 before the block. The result names are available after the block.
-The decorator and expression forms used in earlier examples below
+The decorator and expression forms used in the earlier examples
 compile to the same instructions.
 
 A file contains sibling imports, constants, procedures, games, forms,
 strategies and named compositions. Definitions are available in source order. Imports use
 `from module import name` with optional aliases and resolve only sibling
 `.las` files. Cycles are rejected. Procedures take positional parameters
-and can return a value, or fall through with `None`. A game has no parameters.
-`@game` binds each role name to its string in the body. Each optional
-`@fund` declares opening balances for one asset, including named escrow
-accounts. Use `return payoff(A=..., B=...)` to name every player's utility
+and can return a value, or fall through with `None`. A game's parameters
+are its roles. Each name is bound to its string in the body. Each `fund`
+declares opening balances for one asset, including named escrow accounts.
+Amounts can use pure expressions over previously defined constants. Use `return payoff(A=..., B=...)` to name every player's utility
 or `return net("asset")` for balance changes. Net utility requires non-player
 accounts in that asset to return to their opening balances.
+Use `return scores("points")` to add up each player's `reward` events
+on the named stream. An uncredited player gets zero. A game may record
+rewards and use a different terminal payoff rule, as the rally does.
 
 Statements include assignment, tuple unpacking, procedure calls, `if`,
-`else`, finite `for`, `return` and `assert`. An assertion must hold on
+`else`, `for`, `while`, `return` and `assert`. An assertion must hold on
 every path through it. An optional literal message follows a comma.
 A procedure is pure if it performs no effects and calls only pure
 procedures. Pure calls can appear inside expressions. Give each effectful
@@ -545,11 +585,14 @@ Use `+ - * /` for arithmetic and `// %` for integers. Use an exact ratio
 such as `3 / 5` for a noninteger. Exact integral ratios equal integers,
 so `1 / 2 + 1 / 2 == 1`. Conditions and `and`, `or` and `not`
 require Booleans. False, zero and a refusal are distinct. Comparisons
-support equality, numeric ordering and membership. Use conditional
+support equality, numeric ordering, membership and chains such as
+`0 <= price <= cap`. Use conditional
 expressions such as `"Yes" if ready else "No"`.
 
-- `range(n)` produces 0 through n−1 for n in 0 through 10,000.
-  `upto(n)` includes n and supports n up to 256.
+- `range(n)` produces 0 through n−1. `upto(n)` includes n. Both require
+  a nonnegative integer. `integers(lo, hi)` includes both bounds and allows
+  negative values. Large intervals use direct indexing and exact integer
+  sizes. A comprehension over one still has to construct its result.
 - A comprehension such as `[i for i in range(9) if board[i] == None]`
   produces an immutable tuple. Use one generator per comprehension.
   `updated(board, i, mark)` returns a copy with one entry replaced.
@@ -562,11 +605,12 @@ expressions such as `"Yes" if ready else "No"`.
 
 | Operation | What it means |
 |---|---|
-| `choose(p, label, values)` | Request one private choice from a nonempty tuple of distinct alternatives of one type. `upto(n)` makes the inclusive menu 0 through n for n up to 256. |
+| `choose(p, label, values)` | Request one private choice from a nonempty menu of distinct alternatives of one type. |
 | `collect(request(...), request(...))` | Simultaneous choices in request order. Pass individual requests or one tuple of them. Each request takes an owner, label, menu and optional `knows` or `possible` claim. Use one per player in a round. |
 | `draw(label, values)` | Uniform private chance by default. Optional `weights=` and `to=` specify the law and disclosure. |
 | `show(p, label, value)` | Send data to one player or a tuple of recipients. The recipient list controls disclosure. |
 | `pay(asset, source, target, amount)` | Move a nonnegative integer amount. Payment alone sends no observation. |
+| `reward(p, stream, amount)` | Record a signed exact amount for the analyst. It sends no observation and moves no funds. |
 | `options(values)`, `answer(reply)` | Add a refusal to a menu and decode it to `None`. [Optional choice](../examples/las/choices.las) packages both. |
 | `commit(requests, audience)` | Collect simultaneous sealed submissions or refusals. Announce participation and return a pending handle. |
 | `open_in(pending, order)` | Consume the handle, reveal in order and return a result indexed by player. An optional third argument lists roles forced to skip opening. `declined(result)` and `withheld(result)` distinguish refusal stages. |
@@ -623,6 +667,7 @@ assert end.view[-1] == ("answer", "order", "Pass")
 
 `start` returns either a `Turn` or a `Finished` with the final local view.
 A legal answer consumes the turn. An illegal answer leaves it available.
+Pass `verify=True` to audit all histories before playing.
 The interface assumes trusted code in one process. It provides no network
 transport or sandbox against introspection. The CLI uses this same API.
 
@@ -631,6 +676,38 @@ Use `las.api.entry(path, name=None)` to select by game name or filename.
 `las.audit.check` is the current audit for LAS source. The earlier
 `las.kernel.explore` is useful for experiments with bare game effects
 and does not check the new decision claims.
+
+For a trusted referee or an external analyzer, `begin` returns a decision,
+chance or forced event, or a finished `Result`. An unvalued form has
+`utilities=None`. Call `advance` on the same position with different
+legal answers to study alternatives. Supply an entire joint answer map,
+one chance value, or no argument for a forced event.
+
+~~~python
+from random import Random
+from las.api import entry
+from las.description import describe
+from las.runtime import Referee, begin, run
+
+table = entry("examples/games/odds.las")
+assert describe(table)["players"] == ("Even", "Odd")
+root = begin(table.game)
+assert all(d.view == () for d in root.decisions)
+assert root.advance({"Even": 1, "Odd": 1}).utilities == (126, 74)
+assert root.advance({"Even": 1, "Odd": 0}).utilities == (74, 126)
+
+rng = Random(2)
+prefix = run(entry("examples/games/rally.las").game, rng=rng, steps=3)
+assert isinstance(prefix, Referee) and prefix.state.rounds == 1
+next_position = prefix.sample(rng)
+~~~
+
+`run(game, profile, rng=rng, steps=n, observe=callback)` samples up to `n`
+events. With no step bound it runs until return. A trusted callback sees
+`(before, after)` at each transition. Positions hold the private state,
+including all players' views, with the history so far. Treat them as
+read-only. Give a player only their `Turn`. For very large finite menus
+use `las.spaces.size(menu)` in Python, since `len` has a machine-size limit.
 
 ## When play is fully public
 
@@ -666,10 +743,24 @@ the finite instance. A player's previous view must determine the next
 request and menu, disclosure label or completion. Explicit disclosures
 may still leak secrets that were meant to be hidden.
 
-The default bound is 256 referee steps per path. Each draw, decision round,
-delivery and transfer counts once. Going beyond it fails the check.
-Tree size and explicit joint menus can grow exponentially. Trust
-the source for computational cost. This is a local mediated game with
-perfect recall. Elapsed time, communication outside the game and strategic
-nonresponse need separate modeling. No check establishes a result for
-unbounded game sizes.
+An exact search defaults to 256 referee events per path, 1,000,000
+histories per search and 1,000,000 loop iterations per uninterrupted
+function call or comprehension. Change these using `--max-steps`,
+`--max-histories` and `--max-iterations`. A joint round counts as one event.
+Each draw, delivery, transfer and reward also counts once. A factored
+analysis budgets each table separately. A product can represent more
+histories than its individual searches inspect.
+
+A stopped analysis raises `las.limits.Inconclusive` and the CLI exits
+with status 3. Rule violations raise `las.kernel.InvalidGame` and exit
+with status 2. In Python wrap loading and the analysis in
+`with las.limits.search(steps=500, histories=10000):` to change budgets.
+Ignore partial observations from a failed or interrupted traversal.
+
+Search limits have no effect on ordinary play. A program can play forever
+or spend unbounded time computing before its next effect. `--steps` counts
+events, so it cannot interrupt the latter. Trust the source for computational
+cost. The interpreter keeps histories in memory. It assumes a trusted local
+referee, fixed roles and perfect recall. Model elapsed time, communication
+outside the game and strategic nonresponse explicitly. No finite audit
+establishes a result for all game sizes.

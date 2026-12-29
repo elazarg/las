@@ -2,6 +2,7 @@ from collections import Counter
 
 from las import api, audit
 from las.kernel import InvalidGame, equally_likely, explore
+from las.limits import Inconclusive
 from las.public import analyze_uniform, summarize, uniform_scores
 from .support import Case
 
@@ -97,7 +98,7 @@ class PublicGames(Case):
         """
         game = self.game(body)
         self.assertEqual(audit.check(game, max_steps=4).histories, 4)
-        with self.assertRaisesRegex(InvalidGame, "step limit"):
+        with self.assertRaisesRegex(Inconclusive, "step limit"):
             audit.check(game, max_steps=3)
         with self.assertRaisesRegex(InvalidGame, "nonnegative"):
             audit.check(game, max_steps=-1)

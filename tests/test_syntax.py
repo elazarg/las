@@ -10,6 +10,20 @@ GAMES = EXAMPLES / "games"
 
 
 class Surface(Case):
+    def test_economic_bounds_and_short_circuit(self):
+        table = self.load("""
+            cap = 3
+            game test(A, B):
+                fund("Coin", A=2 * cap, B=0)
+                x = choose(A, "amount", upto(cap))
+                assert 0 <= x <= cap
+                if 0 < x <= cap / x:
+                    pay("Coin", A, B, x)
+                return net("Coin")
+        """)
+        self.assertEqual(table.funds["Coin", "A"], 6)
+        self.assertEqual(audit.check(table.game, outcomes=True).outcomes, {(0, 0): 3, (-1, 1): 1})
+
     def test_control_and_observation(self):
         s = api.load(GAMES / "control.las")
         for name, gain in [("control", 0), ("discretion", F(1, 2))]:

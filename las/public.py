@@ -12,6 +12,7 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 
+from . import limits, spaces
 from .factored import Analysis, Optimum
 from .kernel import Done, InvalidGame, Round, Show, Step, _initial, _outcome, equally_likely
 from .values import key, public, require
@@ -28,7 +29,7 @@ class _NeedsTree(Exception):
     """Run the ordinary audit for a private move or a full failure witness."""
 
 
-def _fold(game, max_steps, leaf, branch):
+def _fold(game, budget, leaf, branch):
     roles = set(game.players)
     initial = _initial(game)
     cache = {}
@@ -37,7 +38,7 @@ def _fold(game, max_steps, leaf, branch):
         if isinstance(frame, Done):
             # ChoiceGame utilities depend only on the return and ledger.
             _, values = _outcome(game, frame, initial)
-            return leaf(values)
+            return 1, leaf(values)
         if left < 2 or not isinstance(frame, _Frame):
             raise _NeedsTree
         step = frame.program
@@ -55,7 +56,9 @@ def _fold(game, max_steps, leaf, branch):
         if state in cache:
             return cache[state]
 
+        budget.admit(spaces.size(req.domain.values))
         children = []
+        histories = 0
         for answer in req.domain.values:
             after = step.resume((answer,))
             if not isinstance(after, Step) or not isinstance(after.effect, Show):
@@ -64,19 +67,21 @@ def _fold(game, max_steps, leaf, branch):
             if (set(message.audience) | {req.player} != roles
                     or message.name != req.name or key(message.value) != key(answer)):
                 raise _NeedsTree
-            child = visit(after.resume(None), left - 2)
+            count, child = visit(after.resume(None), left - 2)
+            histories += count
+            budget.admit(histories)
             children.append((answer, req.player in message.audience, child))
 
-        cache[state] = branch(req, children)
+        cache[state] = histories, branch(req, children)
         return cache[state]
 
     try:
-        return visit(game.source.run(*game.players, checkpoint=_Frame), max_steps)
-    except (_NeedsTree, InvalidGame):
+        return visit(game.source.run(*game.players, checkpoint=_Frame), budget.steps)[1]
+    except (_NeedsTree, InvalidGame, RecursionError):
         return None
 
 
-def summarize(game, max_steps, outcomes):
+def summarize(game, max_steps, outcomes, *, budget=None):
     from .audit import Summary
 
     def leaf(values):
@@ -96,7 +101,7 @@ def summarize(game, max_steps, outcomes):
                 results.update(child.outcomes)
         return Summary(schedules.total(), decisions, schedules, results)
 
-    return _fold(game, max_steps, leaf, branch)
+    return _fold(game, budget or limits.Limits(max_steps, limits.current().histories), leaf, branch)
 
 
 def uniform_scores(game):
@@ -111,7 +116,7 @@ def uniform_scores(game):
                 distribution[scores] += probability / len(children)
         return distribution
 
-    return _fold(game, 256, leaf, branch)
+    return _fold(game, limits.current(), leaf, branch)
 
 
 @dataclass(slots=True)
@@ -171,7 +176,7 @@ def analyze_uniform(game):
         plan = _Plan(req.player, req.name, move, edges)
         return _Values(sum(c.histories for _, _, c in children), tuple(baseline), tuple(best), plan)
 
-    result = _fold(game, 256, leaf, branch)
+    result = _fold(game, limits.current(), leaf, branch)
     if result is None:
         return None
     opts = {p: Optimum(result.baseline[i], result.best[i], _against_uniform(result.plan, p))

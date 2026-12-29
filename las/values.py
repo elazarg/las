@@ -9,10 +9,11 @@ from numbers import Rational
 from operator import add, floordiv, ge, gt, le, lt, mod, mul, sub
 import ast
 
+from . import spaces
 from .kernel import Domain, InvalidGame
 from .protocols import QUIT, Submission
 from .staged import Pending, Resolution
-from .vocabulary import Net, Payoff, answer, upto
+from .vocabulary import Net, Payoff, answer
 
 
 def require(ok, message):
@@ -48,7 +49,7 @@ def boolean(x):
 
 
 def items(x):
-    require(type(x) is tuple, "expected a sequence")
+    require(type(x) is tuple or spaces.compact(x), "expected a sequence")
     return x
 
 
@@ -65,7 +66,7 @@ def public(x):
         for _, y in x.fields:
             public(y)
     else:
-        require(type(x) in (int, bool, str, Fraction, type(None)), "expected public data")
+        require(type(x) in (int, bool, str, Fraction, type(None), range), "expected public data")
     return x
 
 
@@ -117,13 +118,15 @@ def index(seq, i):
         require(name(i) in seq, f"unknown participant {i!r}")
     else:
         i = integer(i)
-        require(0 <= i < len(items(seq)), "index out of range")
+        require(0 <= i < spaces.size(items(seq)), "index out of range")
     return seq[i]
 
 
 def updated(seq, i, x):
     i = integer(i)
     index(items(seq), i)
+    if type(seq) is not tuple:
+        seq = tuple(seq)
     return seq[:i] + (x,) + seq[i + 1:]
 
 
@@ -137,6 +140,8 @@ class _Rationals(Domain):
 
 
 def menu(values):
+    if spaces.compact(values):
+        return spaces.IndexedDomain(type(values[0]), values)
     for v in items(values):
         public(v.value if type(v) is Submission else v)
     require(values, "a decision needs a nonempty menu")
@@ -146,6 +151,8 @@ def menu(values):
 
 
 def options(values):
+    if type(values) is range:
+        return spaces.Optional(values)
     require(None not in items(values), "options reserves None for refusal")
     return tuple(Submission(public(v)) for v in values) + (QUIT,)
 
@@ -154,8 +161,10 @@ def distribution(values, weights=None):
     """Exact relative weights allow a finite law without decimal rounding."""
     values = menu(values).values
     if weights is None:
+        if spaces.compact(values):
+            return spaces.Uniform(values)
         weights = (1,) * len(values)
-    require(len(items(weights)) == len(values) and all(number(w) > 0 for w in weights),
+    require(spaces.size(items(weights)) == spaces.size(values) and all(number(w) > 0 for w in weights),
             "expected one positive weight per alternative")
     total = sum(weights)
     return tuple((v, Fraction(w, total)) for v, w in zip(values, weights))
@@ -180,38 +189,82 @@ def last(view, label):
     raise InvalidGame(f"no {label!r} in this view")
 
 
+def action(menu, value, prompt):
+    """Return the referee's copy of the selected alternative."""
+    if type(menu) is range:
+        if type(value) in (int, Fraction) and int(value) == value and int(value) in menu:
+            return int(value)
+        raise InvalidGame(f"illegal answer to {prompt!r}")
+    if isinstance(menu, spaces.Indexed):
+        return menu.match(value, action, prompt)
+    expected = key(value)
+    for entry in menu:
+        if key(entry) == expected:
+            return entry
+    raise InvalidGame(f"illegal answer to {prompt!r}")
+
+
 def law(result, alternatives):
     """Validate every proposed action, including nested types."""
     choices = result.law if type(result) is Mixture else ((result, Fraction(1)),)
-    legal = {key(v): v for v in alternatives}
-    for v, _ in choices:
-        public(v.value if type(v) is Submission else v)
-        require(key(v) in legal, f"illegal action {v!r}, expected one of {alternatives!r}")
-    return {legal[key(v)]: w for v, w in choices}
+    if isinstance(choices, spaces.Uniform):
+        require(choices.fits(alternatives), "illegal action in uniform mixture")
+        return spaces.UniformPolicy(choices)
+    return _actions(choices, alternatives, "illegal action")
+
+
+def _actions(pairs, alternatives, message):
+    try:
+        if spaces.compact(alternatives):
+            return {action(alternatives, x, "strategy"): w for x, w in pairs}
+        legal = {key(v): v for v in alternatives}
+        return {legal[key(x)]: w for x, w in pairs}
+    except (KeyError, TypeError, InvalidGame) as exc:
+        raise InvalidGame(f"{message}, expected one of {alternatives!r}") from exc
 
 
 def checked(profile):
     """Apply the same exact action and weight checks to external Python policies."""
     def policy(player, prompt, alternatives, view):
         result = profile(player, prompt, alternatives, view)
-        legal = {key(v): v for v in alternatives}
+        message = f"invalid strategy at {player}.{prompt}"
+        if isinstance(result, spaces.UniformPolicy):
+            require(result.law.fits(alternatives), message)
+            return result
         require(isinstance(result, Mapping)
-                and all(key(x) in legal and type(w) in (int, Fraction) and w >= 0
-                        for x, w in result.items())
-                and sum(result.values()) == 1, f"invalid strategy at {player}.{prompt}")
-        return {legal[key(x)]: w for x, w in result.items()}
+                and all(type(w) in (int, Fraction) and w >= 0 for w in result.values())
+                and sum(result.values()) == 1, message)
+        return _actions(result.items(), alternatives, message)
     return policy
 
 
-def bounded_range(stop):
+def indices(stop):
     stop = integer(stop)
-    require(0 <= stop <= 10000, "range expects an integer in 0..10000")
-    return tuple(range(stop))
+    require(stop >= 0, "range expects a nonnegative integer")
+    return spaces.small(range(stop))
+
+
+def upto(limit):
+    limit = integer(limit)
+    require(limit >= 0, "upto expects a nonnegative integer")
+    return indices(limit + 1)
+
+
+def integers(low, high):
+    return spaces.small(range(integer(low), integer(high) + 1))
 
 
 def extrema(op, xs):
     require(items(xs), "expected a nonempty sequence of numbers")
+    if type(xs) is range:
+        return xs.start if op is min else xs.stop - 1
     return op(map(number, xs))
+
+
+def total(xs):
+    if type(xs) is range:
+        return spaces.size(xs) * (xs.start + xs.stop - 1) // 2
+    return reduced(sum(map(number, items(xs))))
 
 
 def declined(result):
@@ -228,11 +281,22 @@ def payoff(**entries):
     return Payoff(tuple((p, number(x)) for p, x in entries.items()))
 
 
+@dataclass(frozen=True, slots=True)
+class Scores:
+    stream: str
+
+    def evaluate(self, players, funds, outcome):
+        stream = name(self.stream)
+        return tuple(outcome.score(p, stream) for p in players)
+
+
 def divide(a, b):
     return Fraction(a, b)
 
 
 def contains(a, b):
+    if type(b) is range:
+        return type(a) is int and a in b
     return any(same(a, v) for v in items(b))
 
 
@@ -240,11 +304,11 @@ ARITH = {ast.Add: add, ast.Sub: sub, ast.Mult: mul, ast.Div: divide,
          ast.FloorDiv: floordiv, ast.Mod: mod}
 ORDER = {ast.Lt: lt, ast.LtE: le, ast.Gt: gt, ast.GtE: ge}
 PURE = {
-    "upto": lambda n: upto(integer(n)), "range": bounded_range, "len": lambda xs: len(items(xs)),
-    "sum": lambda xs: reduced(sum(map(number, items(xs)))),
+    "upto": upto, "range": indices, "integers": integers,
+    "len": lambda xs: spaces.size(items(xs)), "sum": total,
     "min": lambda xs: extrema(min, xs), "max": lambda xs: extrema(max, xs),
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),
     "updated": updated, "record": record, "last": last, "mix": mix,
     "options": options, "answer": answer, "declined": declined,
-    "withheld": withheld, "payoff": payoff, "net": Net,
+    "withheld": withheld, "payoff": payoff, "net": Net, "scores": Scores,
 }

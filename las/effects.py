@@ -1,13 +1,13 @@
-"""The four game effects and library operations built from them."""
+"""Game effects and the library operations built from them."""
 
 from dataclasses import dataclass, replace
 from functools import partial
 
-from . import staged
+from . import spaces, staged
 from .forms import procedure
-from .kernel import Done, Draw, InvalidGame, Request, Round, Show, Step, Transfer, perform
+from .kernel import Done, Draw, InvalidGame, Request, Reward, Round, Show, Step, Transfer, perform
 from .rights import Right, grant
-from .values import (audience, distribution, integer, items, key, menu, name, public,
+from .values import (audience, distribution, integer, items, key, menu, name, number, public,
                      require)
 
 
@@ -64,7 +64,8 @@ def request(player, label, values, *, knows=_MISSING, possible=_MISSING):
     if possible is not _MISSING:
         require(len(items(possible)) == 2, "possible expects (fact, possible values)")
         fact, domain = possible
-        require(items(domain) and len(set(map(key, public(domain)))) == len(domain),
+        require(items(domain) and (type(domain) is range
+                                   or len(set(map(key, public(domain)))) == len(domain)),
                 "expected distinct possible values")
         claims.append(Claim(public(fact), domain))
     args = (name(player), name(label), menu(values))
@@ -82,8 +83,9 @@ def announce(to, label, value):
 
 
 def draw(label, values, *, weights=None, to=_MISSING):
-    return Step(Draw(name(label), distribution(public(values), weights)),
-                partial(announce, to, label))
+    law = distribution(public(values), weights)
+    kind = spaces.UniformDraw if isinstance(law, spaces.Uniform) else Draw
+    return Step(kind(name(label), law), partial(announce, to, label))
 
 
 def choose(player, label, values, *, to=_MISSING, knows=_MISSING, possible=_MISSING):
@@ -106,6 +108,11 @@ def pay(asset, sender, recipient, amount):
     return perform(Transfer(name(asset), name(sender), name(recipient), integer(amount)))
 
 
+def reward(player, label, amount):
+    """A reward is an analyst event. A player learns it only via a separate delivery."""
+    return perform(Reward(name(player), name(label), number(amount)))
+
+
 # Only these short, existing resource primitives use generator replay. The
 # caller and its local environment have already been saved by the machine.
 def commit(entries, players):
@@ -113,10 +120,15 @@ def commit(entries, players):
     program = procedure(lambda: staged.commit(*requests(entries), audience=actors))
     # The staged library adds a refusal to the menu and prefixes the prompt.
     # A claim still belongs to the same player's pre-commitment view.
-    sealed = tuple(Query(r.player, r.name, r.domain, old.knowledge, old.site)
-                   if isinstance(old, Query) else r
-                   for r, old in zip(program.effect.requests, entries, strict=True))
-    return replace(program, effect=Round(sealed))
+    sealed = []
+    for r, old in zip(program.effect.requests, entries, strict=True):
+        domain = r.domain
+        if not callable(old.domain) and spaces.compact(old.domain.values):
+            domain = menu(spaces.Optional(old.domain.values))
+        if isinstance(old, Query):
+            r = Query(r.player, r.name, domain, old.knowledge, old.site)
+        sealed.append(r)
+    return replace(program, effect=Round(tuple(sealed)))
 
 
 def open_in(token, order, blocked=()):
@@ -141,7 +153,8 @@ def exercise(token):
 
 
 EFFECTS = {
-    "draw": draw, "choose": choose, "show": show, "pay": pay, "collect": collect,
+    "draw": draw, "choose": choose, "show": show, "pay": pay, "reward": reward,
+    "collect": collect,
     "commit": commit, "cancel": cancel, "open_in": open_in,
     "grant": lambda req: procedure(grant, req), "delegate": delegate, "exercise": exercise,
 }

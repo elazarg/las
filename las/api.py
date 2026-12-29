@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
+from . import limits
 from .compiler import Compiler, RESERVED, arguments, expect, keywords, named_call, site
 from .effects import SourceError, fail
 from .handles import managed
@@ -14,8 +15,8 @@ from .kernel import Game, InvalidGame
 from .machine import Function
 from .ownership import Ownership
 from .syntax import parse
-from .together import Together
-from .values import law, public
+from .tables import Tables
+from .values import Scores, integer, law, public
 from .vocabulary import Net, Payoff
 
 
@@ -42,6 +43,12 @@ class ChoiceGame(Game):
 
 
 @dataclass(frozen=True)
+class CombinedGame(Game):
+    """Keep components available for timing and information audits on demand."""
+    components: tuple
+
+
+@dataclass(frozen=True)
 class Table:
     function: Function
     funds: dict
@@ -58,8 +65,9 @@ class Table:
             value = outcome.result
             if self.valuation is not None:
                 value = self.valuation.value(public(value))
-            if not isinstance(value, (Payoff, Net)):
-                fail((self.valuation or self.function).site, "return payoff(...) or net(asset)")
+            if not isinstance(value, (Payoff, Net, Scores)):
+                fail((self.valuation or self.function).site,
+                     "return payoff(...), net(asset) or scores(stream)")
             try:
                 return value.evaluate(players, self.funds, outcome)
             except InvalidGame as exc:
@@ -76,6 +84,7 @@ class Table:
         kind = FormGame if self.form else Game
         return managed(kind(players, self.funds, self.function.run(*players), utility))
 
+    @limits.exact
     def analyze(self, *, timing=False):
         from .audit import analyze
         return analyze(self.game, timing=timing)
@@ -87,26 +96,37 @@ class Product:
     seats: dict
 
     @cached_property
-    def game(self):
-        # Check promises while the individual requests are still visible.
-        from .audit import check
-        games = {}
-        for label, part in self.parts.items():
-            games[label] = part.game
-            check(games[label], timing=True)
-        return Together(seats=self.seats, **games).game
+    def _tables(self):
+        games = {label: part.game for label, part in self.parts.items()}
+        return Tables(seats=self.seats, **games)
 
+    @cached_property
+    def game(self):
+        product = self._tables.game
+        return CombinedGame(product.players, product.funds, product.program, product.utility,
+                            tuple(self._tables.tables.values()))
+
+    @limits.exact
     def analyze(self, *, timing=False):
         # Synchronized tables need predictable local event times even
         # when a caller is analyzing the product without a visible clock.
-        from .factored import combine
-        return combine(seats=self.seats, **{k: t.analyze(timing=True) for k, t in self.parts.items()})
+        parts = {k: t.analyze(timing=True) for k, t in self.parts.items()}
+        return self._tables.combine(self.game, parts)
 
 
 def _literal(node, kind):
     expect(isinstance(node, ast.Constant) and type(node.value) is kind
            and (kind is not str or node.value), node, f"expected literal {kind.__name__}")
     return node.value
+
+
+def _constant(expr, symbols, convert=public):
+    try:
+        return convert(Compiler(symbols).expression(expr, set())({}))
+    except SourceError:
+        raise
+    except (InvalidGame, ZeroDivisionError) as exc:
+        fail(site(expr), exc)
 
 
 def _product(node, symbols):
@@ -160,7 +180,7 @@ def _definition(node, symbols, ownership):
                    decl, "expected @fund(asset, ...)")
             asset = _literal(decl.args[0], str)
             for owner, amount in keywords(decl).items():
-                n = _literal(amount, int)
+                n = _constant(amount, symbols, integer)
                 expect(n >= 0 and (asset, owner) not in funds, decl, "invalid or repeated funding")
                 funds[asset, owner] = n
 
@@ -231,12 +251,7 @@ class Modules:
                 elif isinstance(expr, ast.Call) and named_call(expr) == "value":
                     value = _valued(expr, symbols, self.ownership)
                 else:
-                    try:
-                        value = public(Compiler(symbols).expression(expr, set())({}))
-                    except SourceError:
-                        raise
-                    except (InvalidGame, ZeroDivisionError) as exc:
-                        fail(site(node), exc)
+                    value = _constant(expr, symbols)
                 define(node.targets[0].id, value)
             else:
                 fail(site(node), "expected a sibling import, constant, procedure, strategy or game")

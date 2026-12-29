@@ -163,6 +163,9 @@ class _Body:
                 tail = self.block(node.body, inner)
                 # The same environment must cover zero iterations and each back edge.
                 env = _join(env, tail, node)
+            elif isinstance(node, ast.While):
+                self.plain(node.test, env)
+                env = _join(env, self.block(node.body, env.copy()), node)
             elif isinstance(node, ast.Assign):
                 _assign(node.targets[0], self.move(node.value, env), env)
             elif isinstance(node, ast.Assert):

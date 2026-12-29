@@ -1,14 +1,14 @@
-"""An in-process endpoint for one player of an audited finite game."""
+"""A single player's endpoint. Whole-game verification is an explicit option."""
 
 from dataclasses import dataclass, field
-from fractions import Fraction
-from math import lcm
 from random import Random
 from typing import Callable
 
-from .audit import View, check
-from .kernel import (Done, InvalidGame, Round, _choices, _initial, equally_likely)
-from .values import checked, key, require
+from . import spaces
+from .kernel import equally_likely
+from .protocols import QUIT, Submission
+from .runtime import Decision, Referee, begin
+from .values import action, checked, require
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,90 +17,110 @@ class Finished:
 
 
 @dataclass(frozen=True, slots=True)
-class Turn:
-    player: str
-    prompt: str
-    menu: tuple
-    view: tuple
+class Turn(Decision):
     _send: Callable = field(repr=False, compare=False)
 
-    def submit(self, action):
-        """Answer exactly once. An illegal attempt leaves the request available."""
-        for entry in self.menu:
-            if key(entry) == key(action):
-                return self._send(entry)
-        raise InvalidGame(f"illegal answer to {self.prompt!r}")
+    def submit(self, value):
+        """Answer once. An illegal attempt leaves the request available."""
+        return self._send(action(self.menu, value, self.prompt))
 
 
-def _sample(law, rng):
-    total = lcm(*(Fraction(w).denominator for _, w in law))
-    ticket = rng.randrange(total)
-    for value, w in law:
-        ticket -= int(w * total)
-        if ticket < 0:
-            return value
-    raise AssertionError("incomplete distribution")
+def _verified(game, player, opponents):
+    from .audit import View, check
+
+    prepared = {}
+    policy = checked(opponents)
+
+    def inspect(p, prompt, menu, view):
+        if p != player:
+            prepared[p, view] = policy(p, prompt, menu, view)
+
+    if opponents is equally_likely:
+        check(game)
+        return opponents
+    check(game, decision=inspect)
+    return lambda p, prompt, menu, view: prepared[p, View(view)]
 
 
-def start(game, player, *, opponents=equally_likely, seed=None):
-    """Only the caller's view, prompt and menu cross this boundary.
+def start(game, player, *, opponents=equally_likely, seed=None, verify=False):
+    """Play one history. Optionally verify every legal history before starting.
 
-    Resolve all other policies on their *own* possible views in advance.
-    A simultaneous opponent cannot react to the submitted action.
+    Sample simultaneous opponents from their pre-round views before offering
+    this player a turn. Nothing from the referee reaches the player directly.
     """
     require(player in game.players, "choose a player from " + ", ".join(game.players))
-    policies = {}
-    opponent = checked(opponents)
-
-    def decision(p, prompt, menu, view):
-        if p != player:
-            policies[p, view] = tuple(opponent(p, prompt, menu, view).items())
-
-    uniform = opponents is equally_likely
-    check(game, decision=None if uniform else decision)
+    if verify:
+        opponents = _verified(game, player, opponents)
     rng = Random(seed)
 
-    def advance(node, state, action=None):
-        def decide(requests):
-            def answer(r, menu, view):
-                if r.player == player:
-                    return action
-                if uniform:
-                    return rng.choice(menu)
-                return _sample(policies[r.player, View(view)], rng)
+    def play(position):
+        while isinstance(position, Referee):
+            choices = position.decisions
+            own = next((d for d in choices if d.player == player), None)
+            if own is None:
+                position = position.sample(rng, opponents)
+                continue
+            answers = {d.player: d.sample(rng, opponents) for d in choices if d.player != player}
+            used = False
 
-            values = tuple(answer(*request) for request in requests)
-            return ((values, 1),)
+            def send(answer):
+                nonlocal used
+                require(not used, "request already answered")
+                used = True
+                return play(position.advance(answers | {player: answer}))
 
-        ((child, updated, _),) = _choices(game, node, state, lambda *_: None, decide,
-                                          lambda draw: ((_sample(draw.law, rng), 1),))
-        return child, updated
+            return Turn(player, own.prompt, own.menu, own.view, send)
+        return Finished(dict(position.outcome.views)[player])
 
-    def run(node, state):
-        while not isinstance(node, Done):
-            if isinstance(node.effect, Round):
-                for req in node.effect.requests:
-                    if req.player != player:
-                        continue
-                    view = state.views[player]
-                    domain = req.domain(view) if callable(req.domain) else req.domain
-                    used = False
-
-                    def send(answer):
-                        nonlocal used
-                        require(not used, "request already answered")
-                        used = True
-                        return run(*advance(node, state, answer))
-
-                    return Turn(player, req.name, domain.values, view, send)
-            node, state = advance(node, state)
-        return Finished(state.views[player])
-
-    return run(game.program, _initial(game))
+    return play(begin(game))
 
 
-def interactive(game, player, seed=None, opponents=equally_likely):
-    current = start(game, player, seed=seed, opponents=opponents)
+def _read_action(menu):
+    """Read one answer without expanding an interval or a table product."""
+    if isinstance(menu, spaces.Joint):
+        fields = []
+        for table, label, values in menu.fields:
+            print(f"  {table} / {label}")
+            fields.append((table, label, _read_action(values)))
+        return tuple(fields)
+
+    optional = isinstance(menu, spaces.Optional)
+    values = menu.values if optional else menu
+    if type(values) is range:
+        interval = f"{values.start}..{values.stop - 1}"
+        while True:
+            text = input(f"Value [{interval}]{' or quit' if optional else ''}: ").strip()
+            if optional and text == "quit":
+                return QUIT
+            try:
+                value = int(text)
+            except ValueError:
+                pass
+            else:
+                if value in values:
+                    return Submission(value) if optional else value
+            print(f"Enter an integer in {interval}." + (" Or enter quit." if optional else ""))
+
+    count = spaces.size(menu)
+    page, width = 0, 20
+    while True:
+        for i in range(page, min(count, page + width)):
+            print(f"  {i+1}. {menu[i]!r}")
+        prompt = f"Choice [1..{count}, n/p for pages]: " if count > width else "Choice: "
+        text = input(prompt).strip()
+        if text == "n" and page + width < count:
+            page += width
+        elif text == "p" and page:
+            page -= width
+        elif (text.isascii() and text.isdecimal() and len(text) <= len(str(count))
+              and 1 <= int(text) <= count):
+            return menu[int(text)-1]
+        else:
+            print("Enter a listed number.")
+
+
+def interactive(game, player, seed=None, opponents=equally_likely, *, verify=False):
+    current = start(game, player, seed=seed, opponents=opponents, verify=verify)
     printed = 0
     while True:
         for kind, label, value in current.view[printed:]:
@@ -110,12 +130,4 @@ def interactive(game, player, seed=None, opponents=equally_likely):
             return
         printed = len(current.view)
         print(f"{player} / {current.prompt}")
-        for i, value in enumerate(current.menu, 1):
-            print(f"  {i}. {value!r}")
-        while True:
-            number = input("Choice: ").strip()
-            if number.isascii() and number.isdecimal() and len(number) <= len(str(len(current.menu))):
-                if 1 <= int(number) <= len(current.menu):
-                    current = current.submit(current.menu[int(number)-1])
-                    break
-            print("Enter a listed number.")
+        current = current.submit(_read_action(current.menu))

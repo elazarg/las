@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import api
 from .audit import View, check
-from .kernel import InvalidGame, Transfer, equally_likely
+from .kernel import InvalidGame, Reward, Transfer, equally_likely
 from .values import checked, key, require
 
 
@@ -82,6 +82,7 @@ class Result:
     rounds: tuple
     returned: View = View()
     peaks: tuple = ()
+    rewards: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,8 @@ class Contract:
                     detail.append(f"  payoffs {scores}")
                 if row.balances:
                     detail.append(f"  balances {dict(row.balances)!r}")
+                if row.rewards:
+                    detail.append(f"  rewards {row.rewards!r}")
                 return "\n".join(detail)
         return None
 
@@ -160,10 +163,24 @@ def project(outcome, utility, rounds):
     # decisions, and the order of each endpoint's deliveries, are retained.
     phases = tuple(tuple(sorted(phase)) for phase in rounds)
     balances = tuple((k, n) for k, n in outcome.balances if n)
+    # Index each analyst event by the number of completed decision rounds.
+    rewards = ()
+    if outcome.rewards:
+        index, answers = 0, 0
+        entries = []
+        for event in outcome.trace:
+            if len(event) == 4 and event[1] == "answer":
+                answers += 1
+                if answers == len(rounds[index]):
+                    index += 1
+                    answers = 0
+            elif isinstance(event[0], Reward):
+                entries.append((index, event[0]))
+        rewards = tuple(entries)
     if utility is None:
         peaks = tuple(sorted((k, d.peak) for k, d in receipt(outcome.trace).items() if d.peak))
-        return Result(views, balances, None, phases, View((outcome.result,)), peaks)
-    return Result(views, balances, tuple(map(Fraction, utility)), phases)
+        return Result(views, balances, None, phases, View((outcome.result,)), peaks, rewards)
+    return Result(views, balances, tuple(map(Fraction, utility)), phases, rewards=rewards)
 
 
 def contract(game):

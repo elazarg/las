@@ -1,14 +1,78 @@
-"""Write, play and compare finite games in LAS."""
+"""Describe, play, simulate and analyze games in LAS."""
 
 import argparse
 from collections import Counter
+import json
 from pathlib import Path
+from random import Random
 import sys
 
-from . import api, audit, efg
+from . import api, audit, description, efg, limits, runtime
 from .contracts import contract, funding, relink
-from .kernel import InvalidGame, equally_likely
+from .kernel import InvalidGame, Reward, Round, Show, Transfer, equally_likely
 from .play import interactive
+from .values import require
+
+
+def describe(symbols, name, table, as_json):
+    strategies = [k for k, v in symbols.items() if isinstance(v, api.Strategy)]
+    detail = description.describe(table)
+    if as_json:
+        print(json.dumps({"name": name, "strategies": strategies, **detail}, indent=2))
+        return
+    for line in description.lines(name, detail):
+        print(line)
+    if strategies:
+        print("Strategies  " + ", ".join(strategies))
+    print("Static inventory. A listed site may be conditional or unreachable.")
+
+
+def _event(row):
+    effect = row[0]
+    if len(row) == 4 and row[1] == "answer":
+        return f"{effect}.{row[2]} = {row[3]!r}"
+    if effect == "draw":
+        return f"draw {row[1]} = {row[2]!r}"
+    if isinstance(effect, Show):
+        return f"show {effect.name} = {effect.value!r} to {', '.join(effect.audience)}"
+    if isinstance(effect, Transfer):
+        return f"pay {effect.amount} {effect.asset}  {effect.source} → {effect.target}"
+    if isinstance(effect, Reward):
+        return f"reward {effect.player}  {effect.stream} {effect.amount}"
+    return str(effect)
+
+
+def _transition(before, after):
+    state = after.outcome if isinstance(after, runtime.Result) else after.state
+    events = state.trace[len(before.state.trace):]
+    if isinstance(before.event, Round):
+        print(f"  round {state.rounds}  " + " + ".join(map(_event, events)))
+    else:
+        for event in events:
+            print("  " + _event(event))
+
+
+def simulate(game, strategy, label, args):
+    require(args.runs > 0, "expected a positive number of runs")
+    rng = Random(args.seed)
+    scores, stopped = Counter(), 0
+    for i in range(args.runs):
+        if args.trace:
+            print(f"Referee trace {i + 1}")
+        play = runtime.run(game, strategy, rng=rng, steps=args.steps,
+                           observe=_transition if args.trace else None)
+        if isinstance(play, runtime.Result):
+            scores[play.utilities if play.utilities is not None
+                   else audit.View((play.outcome.result,))] += 1
+        else:
+            stopped += 1
+    print(f"{label} sample. {args.runs} runs, {args.runs - stopped} finished, {stopped} unfinished.")
+    if scores:
+        form = isinstance(game, api.FormGame)
+        print("Counts by result" if form else "Counts by payoff for " + ", ".join(game.players))
+        for result, count in scores.most_common():
+            text = repr(result[0]) if form else "  ".join(map(str, result))
+            print(f"  {count}    {text}")
 
 
 def inspect_rounds(game):
@@ -133,7 +197,11 @@ def _dispatch(args):
             if not isinstance(strategy, api.Strategy):
                 raise InvalidGame(f"expected a @strategy named {label!r}")
         if args.command == "play":
-            return interactive(table.game, args.player, args.seed, strategy)
+            return interactive(table.game, args.player, args.seed, strategy, verify=args.checked)
+        if args.command == "describe":
+            return describe(symbols, name, table, args.json)
+        if args.command == "simulate":
+            return simulate(table.game, strategy, label, args)
         if args.command == "analyze":
             return analyze(table, strategy, label, args.at)
         if args.command == "law":
@@ -159,8 +227,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for action, help_text in [
-        ("check", "audit all legal histories"),
+        ("describe", "list roles, funding and rule sites without playing"),
         ("play", "play one role against a strategy or uniform opponents"),
+        ("simulate", "sample plays or prefixes under a strategy"),
+        ("check", "audit all legal histories"),
         ("analyze", "compute exact expected payoffs and best unilateral replies"),
         ("law", "compute exact probabilities of results or one player's final views"),
         ("views", "inspect one player's decision histories and menus"),
@@ -173,16 +243,31 @@ def main(argv=None):
         cmd = commands.add_parser(action, help=help_text)
         cmd.add_argument("file", help="path to a .las file")
         cmd.add_argument("--game", help="game name, defaults to the file stem")
+        if action not in ("describe", "simulate"):
+            cmd.add_argument("--max-steps", type=int, default=limits.DEFAULT.steps,
+                             help="exact search budget in referee events per path")
+            cmd.add_argument("--max-histories", type=int, default=limits.DEFAULT.histories,
+                             help="exact search budget in completed histories")
+            cmd.add_argument("--max-iterations", type=int, default=limits.DEFAULT.iterations,
+                             help="loop iterations per uninterrupted call or comprehension during search")
+        if action == "describe":
+            cmd.add_argument("--json", action="store_true", help="write the inventory as JSON")
         if action in ("views", "play"):
             cmd.add_argument("--player", required=True)
         if action == "law":
             cmd.add_argument("--player", help="show the distribution of this player's views")
-        if action in ("analyze", "play", "law"):
-            cmd.add_argument("--strategy", help="a named @strategy in this module")
+        if action in ("analyze", "play", "law", "simulate"):
+            cmd.add_argument("--strategy", help="a named strategy in this module")
         if action == "analyze":
             cmd.add_argument("--at", help="conditional values at this prompt")
-        if action == "play":
+        if action in ("play", "simulate"):
             cmd.add_argument("--seed", type=int)
+        if action == "play":
+            cmd.add_argument("--checked", action="store_true", help="audit every path before play")
+        if action == "simulate":
+            cmd.add_argument("--runs", type=int, default=1, help="number of independent plays")
+            cmd.add_argument("--steps", type=int, help="stop a play after this many referee events")
+            cmd.add_argument("--trace", action="store_true", help="print the private referee trace")
         if action == "check":
             cmd.add_argument("--outcomes", action="store_true", help="count histories by result")
             cmd.add_argument("--timing", action="store_true",
@@ -194,11 +279,22 @@ def main(argv=None):
             cmd.add_argument("old", help="original imported .las file")
             cmd.add_argument("new", help="replacement .las file")
     args = parser.parse_args(argv)
+    searching = (args.command not in ("describe", "simulate")
+                 and (args.command != "play" or args.checked))
     try:
-        _dispatch(args)
+        if not searching:
+            _dispatch(args)
+        else:
+            with limits.search(steps=args.max_steps, histories=args.max_histories,
+                               iterations=args.max_iterations):
+                _dispatch(args)
+    except limits.Inconclusive as exc:
+        parser.exit(3, f"las: analysis inconclusive, {exc}. No verdict on the game.\n")
     except InvalidGame as exc:
         parser.exit(2, f"las: {exc}\n")
     except RecursionError:
+        if searching:
+            parser.exit(3, "las: analysis inconclusive, interpreter nesting limit reached.\n")
         parser.exit(2, "las: program exceeds the interpreter's nesting limit\n")
     except (EOFError, KeyboardInterrupt):
         print("\nSession ended.")

@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Callable
 
+from . import limits
 from .effects import Located, Query, SourceError, fail
 from .kernel import Done, InvalidGame, Round, bind
+from .spaces import size
 from .values import boolean, items, key, public
 
 
@@ -53,6 +55,9 @@ class Function:
     pure: bool
     site: str
     only_choices: bool = False
+    name: str = ""
+    sites: tuple = ()
+    uses: tuple = field(default=(), repr=False)
     _memo: dict = field(default_factory=dict, repr=False, compare=False)
 
     def run(self, *args, checkpoint=None):
@@ -75,10 +80,14 @@ class Function:
     def _run(self, pc, env, checkpoint):
         # This invocation owns env until it suspends. A loop cursor is an
         # immutable (sequence, index) held under the instruction's integer PC.
+        iterations = 0
         while pc < len(self.code):
             op = self.code[pc]
             try:
                 if isinstance(op, Jump):
+                    if op.pc < pc:
+                        iterations += 1
+                        limits.iteration(iterations, self.code[op.pc].site)
                     pc = op.pc
                     continue
                 if isinstance(op, Test):
@@ -93,7 +102,7 @@ class Function:
                         seq, i = env[pc]
                     else:
                         seq, i = items(op.read(env)), 0
-                    if i == len(seq):
+                    if i == size(seq):
                         env.pop(pc, None)
                         pc = op.end
                         continue

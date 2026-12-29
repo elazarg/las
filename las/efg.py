@@ -6,11 +6,14 @@ from collections import defaultdict
 from itertools import count
 import json
 
+from . import limits
 from .api import FormGame
 from .audit import View, check
-from .kernel import Done, Draw, InvalidGame, _choices, _initial, _outcome
+from .kernel import Done, Draw, InvalidGame, _initial, _outcome
+from .runtime import depth_first, transitions
 
 
+@limits.exact
 def write(game, stream, *, title="LAS"):
     """Audit before emitting even the prologue. Output is for analysts."""
     if isinstance(game, FormGame):
@@ -54,9 +57,9 @@ def write(game, stream, *, title="LAS"):
             for answer in menu:
                 yield from decisions(requests, prefix + (answer,))
 
-        for child, updated, _ in _choices(game, node, state, lambda *_: None, decisions):
-            visit(child, updated)
+        for child, updated, _ in transitions(game, node, state, lambda *_: None, decisions):
+            yield child, updated
 
     players = " ".join(map(quote, game.players))
     line(f"EFG 2 R {quote(title)} {{ {players} }}")
-    visit(game.program, _initial(game))
+    depth_first(visit, game.program, _initial(game))

@@ -1,0 +1,65 @@
+# Trial 13 · Describe first, analyze when possible
+
+[Protocol](protocol.md) · [Source](replay.py) · [Guide](../../docs/las.md)
+
+The development question was whether an author could use one set of rules
+for ordinary play and for analysis, including games where the existing
+exact analyzer could give no answer.
+
+## Reproduction
+
+Run from the repository root with Python 3.10 or newer.
+
+~~~sh
+python3 -m unittest discover
+python3 -m trials.13.replay
+python3 -m trials.12.compatibility
+python3 -m las.cli analyze examples/games/odds.las
+python3 -m las.cli analyze examples/games/odds.las --game posted
+python3 -m las.cli simulate examples/games/rally.las --seed 2 --steps 6 --runs 3 --trace
+python3 -m las.cli simulate examples/games/auction.las --seed 7 --strategy truthful --trace
+~~~
+
+The following two commands are expected to exit with code 3.
+
+~~~sh
+python3 -m las.cli check examples/games/auction.las
+python3 -m las.cli analyze examples/games/rally.las --max-steps 20
+~~~
+
+## Results
+
+- The [syntax tests](../../tests/test_syntax.py) check both control and
+  disclosure. Under uniform play the controlled bit is worth 1/2 more to
+  its owner as a best reply than the chance bit. The second player gains
+  26 from responding to a posted bit. See the [calculation](../../docs/design.md#the-smallest-working-example)
+  for arbitrary independent biases.
+- The position replay agrees with the exhaustive audit on 56 exports,
+  3,650 legal histories and 1,651 player decision views. It branches through
+  the public referee API, checking prompts, menus, transcripts, decision
+  rounds, terminal results, utilities, balances, the full event log and
+  chance weights with multiplicity. It visits the siblings in reverse order.
+  The two drivers share the event semantics. This tests the interfaces
+  and their traversal, and cannot catch every error in the shared code.
+- The replay includes unvalued forms. It skips the known invalid committee,
+  the large [board experiment](../12/board.py), the large auction and
+  the indefinite rally. The earlier [compatibility test](../12/compatibility.py)
+  compares directly with the previous interpreter on 39 exports with
+  3,359 histories and one expected rejection.
+- With the seed above the rally finishes twice and stops once at a tie.
+  The stopped prefix has rewards and views, with no invented terminal
+  score. The large auction draws two private values, asks for simultaneous
+  bids, settles the price and transfers the lot. Uniform sampling and
+  answer checks use direct indexing.
+- [Duration and endpoint tests](../../tests/test_runtime.py) include 1,200
+  events on a single finished path and a prefix of a game with no return.
+  They also include an invalid unplayed branch. A valid path goes through.
+  A requested audit finds the fault. [Menu tests](../../tests/test_spaces.py)
+  cover integer intervals beyond machine word sizes, refusal, sealed
+  commitments and 65 simultaneous binary decisions by a shared player.
+  Under the assumptions of [trial 06](../06/README.md), separate analyses
+  suffice to compute and play the joint best reply in the last example.
+
+These examples are selected demonstrations. They provide no bound on
+analysis cost, no guarantee that arbitrary code terminates and no evidence
+that unfamiliar readers prefer one spelling of the rules.

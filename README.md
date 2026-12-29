@@ -1,11 +1,82 @@
-# LAS · A language for finite games
+# LAS · A language for games
 
-Write the rules once. Play a role, check every legal history, or find out
-what a player could gain by changing their strategy. LAS runs locally with
-Python 3.10 or newer and the standard library.
+Write the rules from the referee's point of view. Say who chooses, what
+chance decides, who learns each fact and how play is scored. You can play
+a role, simulate a match or hand a position to an analyzer. No solver
+needs to finish before a game can start.
 
-[Language guide](docs/las.md) · [Worked examples](examples/library) ·
-[Design and evidence](docs/design.md) · [Earlier experiments](EXPERIMENTS.md)
+[Language guide](docs/las.md) · [Games](examples/games) ·
+[Library](examples/library) · [Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
+
+## What did Odd learn?
+
+In [Odds and Evens](examples/games/odds.las) a match pays Even 126 and
+Odd 74. A mismatch reverses the awards. Here are two ways to collect the bits.
+
+~~~text
+bits = (0, 1)
+
+def awards(e, o):
+    return payoff(Even=126, Odd=74) if e == o else payoff(Even=74, Odd=126)
+
+game odds(Even, Odd):
+    simultaneous:
+        e = choose(Even, "bit", bits)
+        o = choose(Odd, "bit", bits)
+    return awards(e, o)
+
+game posted(Even, Odd):
+    e = choose(Even, "bit", bits, to=Odd)
+    o = choose(Odd, "bit", bits, knows=e)
+    return awards(e, o)
+~~~
+
+The first block collects both decisions before releasing either answer.
+In the second game `to=Odd` delivers the bit. The annotation `knows=e`
+asks the checker to verify what Odd knows. It sends no information.
+
+From the repo root, run these commands with Python 3.10 or newer.
+Only the standard library is needed.
+
+~~~sh
+python3 -m las.cli play examples/games/odds.las --player Odd --game posted --seed 7
+python3 -m las.cli analyze examples/games/odds.las
+python3 -m las.cli analyze examples/games/odds.las --game posted
+~~~
+
+| Rules | Average payoffs under uniform play | Odd's best reply against uniform Even | Gain |
+|---|---:|---:|---:|
+| Simultaneous | 100, 100 | 100 | 0 |
+| Posted | 100, 100 | 126 | 26 |
+
+For **every** pair of independent bit biases the same four pairs have
+the same probabilities and payoffs in both games if Odd ignores the post.
+Only in the second can Odd switch to the rule “choose the opposite bit.”
+Try `--game posted --strategy react`. The [control example](examples/games/control.las)
+isolates a different change. Replace a fair draw by a decision and a
+player gains control even if the proposed policy still flips a fair coin.
+
+## What if the game is too large to solve?
+
+The [auction](examples/games/auction.las) has a trillion and one possible
+values per bidder and as many possible bids. The [rally](examples/games/rally.las)
+ends when a player leads by two. There is no fixed last round.
+
+~~~sh
+python3 -m las.cli describe examples/games/auction.las --json
+python3 -m las.cli simulate examples/games/auction.las --strategy truthful --seed 7 --trace
+python3 -m las.cli simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
+~~~
+
+- `describe` lists roles, funding and rule sites without starting play.
+- `play` and `simulate` follow one history at a time. `--trace` is a private
+  referee log. A stopped simulation counts as unfinished and gets no score.
+- `check` asks for an exhaustive audit. `play --checked` requests it before
+  play. `law` and `analyze` ask exact questions. Hitting a search budget
+  returns **inconclusive**, exit code 3. A rule violation returns code 2.
+
+See the [referee API](docs/las.md#python-interface) for branching, resuming
+and writing a custom tool.
 
 ## When is it worth telling the truth?
 
@@ -13,13 +84,12 @@ A seller sees the quality of a book. The buyer sees the seller's claim.
 The seller may lie. This is an entire game, including a proposed strategy.
 Save it as `book.las`.
 
-~~~python
+~~~text
 grades = ("Low", "High")
 
-@game(Seller, Buyer)
-@fund("Coin", Buyer=1)
-@fund("Book", Seller=1)
-def book():
+game book(Seller, Buyer):
+    fund("Coin", Buyer=1)
+    fund("Book", Seller=1)
     quality = draw("quality", grades, to=Seller)
     claim = choose(Seller, "claim", grades, to=Buyer)
     order = choose(Buyer, "order", ("Pass", "Buy"),
@@ -32,8 +102,7 @@ def book():
     penalty = 1 if quality != claim else 0
     return payoff(Seller=price - penalty, Buyer=price if quality == "High" else -price)
 
-@strategy
-def trust(player, prompt, menu, view):
+strategy trust(player, prompt, menu, view):
     if prompt == "claim":
         return last(view, "quality")
     return "Buy" if last(view, "claim") == "High" else "Pass"
@@ -62,8 +131,10 @@ always claiming high quality. The legal moves and observations stayed the same.
 Ordinary procedures can ask for decisions and return values. A caller can
 also ask two procedures to take their next decisions together.
 
-~~~python
-left, right = simultaneous(bid(A, x, y), bid(B, y, x))
+~~~text
+simultaneous:
+    left = bid(A, x, y)
+    right = bid(B, y, x)
 ~~~
 
 A [sale library](examples/library/sale.las) delivers private values,
@@ -134,7 +205,7 @@ python3 -m las.cli efg examples/library/channel.las > channel.efg
 LAS uses a trusted referee, finite choices, exact rational probabilities
 and perfect recall. Players observe their own answers and explicit
 disclosures. Physical timing and network behavior are outside the model.
-The checker covers every legal path. It can reuse positions in fully
+A completed audit covers every legal path. It can reuse positions in fully
 public games such as tic-tac-toe. Large private games can be expensive. The
 analyzer checks a supplied strategy profile or uniform play and computes
 best replies. Finding an equilibrium from scratch is a separate problem.
@@ -144,9 +215,10 @@ python3 -m unittest discover
 python3 -m trials.12.compatibility
 python3 -m trials.12.trees
 python3 -m trials.12.signals
+python3 -m trials.13.replay
 ~~~
 
-[Trial 12](trials/12/README.md) records the tests, limits and replay
-commands. Optional [Lean proofs](research/contracts) cover the arithmetic
+[Trial 13](trials/13/README.md) checks single histories against the exact
+audit. [Trial 12](trials/12/README.md) covers the earlier finite examples. Optional [Lean proofs](research/contracts) cover the arithmetic
 of funding and the strategy argument for finite tables. The parser,
 interpreter and translation to those tables are tested Python code.

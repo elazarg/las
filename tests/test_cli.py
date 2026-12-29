@@ -1,25 +1,95 @@
 from contextlib import redirect_stdout, redirect_stderr
 from importlib import import_module
 from io import StringIO
+import json
 from unittest.mock import patch
 
 from las import api, cli
-from .support import Case, LIB, OLD
+from .support import Case, EXAMPLES, LIB, OLD
+
+GAMES = EXAMPLES / "games"
 
 
 class Commands(Case):
-    def run_cli(self, *args, bad=False):
+    def run_cli(self, *args, bad=False, inconclusive=False):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            if bad:
+            if bad or inconclusive:
                 with self.assertRaises(SystemExit) as exc:
                     cli.main(list(map(str,args)))
-                self.assertEqual(exc.exception.code,2)
+                self.assertEqual(exc.exception.code, 3 if inconclusive else 2)
                 self.assertFalse(out.getvalue())
             else:
                 cli.main(list(map(str,args)))
                 self.assertFalse(err.getvalue())
-        return (err if bad else out).getvalue()
+        return (err if bad or inconclusive else out).getvalue()
+
+    def test_describe_without_running(self):
+        path = self.file("wait", """
+            game wait(A):
+                while True:
+                    i = 1
+                return payoff(A=0)
+        """)
+        report = json.loads(self.run_cli("describe", path, "--json"))
+        self.assertEqual(report["players"], ["A"])
+        self.assertEqual(report["procedures"][0]["sites"][0]["kind"], "while")
+        self.assertIn("iteration limit 5", self.run_cli("check", path, "--max-iterations", 5,
+                                                      inconclusive=True))
+        self.assertIn("while True", self.run_cli("describe", path))
+        inventory = json.loads(self.run_cli("describe", GAMES / "auction.las", "--json"))
+        self.assertEqual(inventory["strategies"], ["truthful"])
+        self.assertEqual(inventory["funds"][-1], {"asset": "Lot", "owner": "Seller", "amount": 1})
+        self.assertIn("call", self.run_cli("describe", GAMES / "odds.las", "--json"))
+
+    def test_search_limits_are_not_verdicts(self):
+        for cmd, path, option in [
+            ("check", "odds", "--max-steps"),
+            ("law", "odds", "--max-histories"),
+            ("analyze", "rally", "--max-steps"),
+            ("resources", "auction", "--max-histories"),
+            ("efg", "auction", "--max-histories"),
+        ]:
+            n = 0 if cmd == "check" else 2
+            with self.subTest(cmd=cmd):
+                err = self.run_cli(cmd, GAMES / (path + ".las"), option, n, inconclusive=True)
+                self.assertIn("analysis inconclusive", err)
+        self.assertIn("positive history limit", self.run_cli("check", GAMES / "odds.las",
+                                                            "--max-histories", 0, bad=True))
+
+    def test_simulate_and_stop(self):
+        args = ("simulate", GAMES / "rally.las", "--seed", 2, "--runs", 3)
+        output = self.run_cli(*args, "--steps", 6, "--trace")
+        self.assertIn("2 finished, 1 unfinished", output)
+        self.assertIn("Server.serve = 'Left' + Receiver.cover", output)
+        self.assertIn("reward Receiver", output)
+        self.assertEqual(output, self.run_cli(*args, "--steps", 6, "--trace"))
+        empty = self.run_cli(*args, "--steps", 0)
+        self.assertIn("0 finished, 3 unfinished", empty)
+        self.assertNotIn("payoff", empty)
+        self.assertIn("1    (True, True)", self.run_cli("simulate", LIB / "two_bits.las",
+                                                      "--strategy", "heads"))
+
+    def test_play_intervals_and_checked_play(self):
+        args = ("play", GAMES / "auction.las", "--player", "A", "--seed", 7,
+                "--strategy", "truthful")
+        with patch("builtins.input", side_effect=["no", "-1", "0"]):
+            text = self.run_cli(*args)
+        self.assertIn("integer", text)
+        self.assertIn("answer bid  0", text)
+        self.assertEqual(text.count("show value"), 1)
+        self.assertIn("Game complete", text)
+        self.assertIn("inconclusive", self.run_cli(*args, "--checked", inconclusive=True))
+        path = self.file("off", """
+            game off(A):
+                win = choose(A, "win", (True, False))
+                assert win, "unplayed"
+                return payoff(A=1)
+        """)
+        args = ("play", path, "--player", "A")
+        with patch("builtins.input", return_value="1"):
+            self.assertIn("Game complete", self.run_cli(*args))
+        self.assertIn("unplayed", self.run_cli(*args, "--checked", bad=True))
 
     def test_commands(self):
         self.assertIn("8 legal histories", self.run_cli("check",LIB/"market.las"))

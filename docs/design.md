@@ -1,8 +1,8 @@
 # How a game becomes a program
 
 The test for a language feature is whether an author can say who gets to
-do what, a player can actually do it, and a solver can consider every legal
-alternative to what the player did. A useful library should also say what a
+do what, a player can actually do it, and an analyst can reconstruct
+the choice, its alternatives and the information on which it was made. A useful library should also say what a
 caller can still rely on after a change to its implementation.
 
 [Try the language](las.md) · [Run the experiments](../trials/12/README.md) ·
@@ -10,11 +10,12 @@ caller can still rely on after a change to its implementation.
 
 ## The smallest working example
 
-~~~python
-@game(Even, Odd)
-def pennies():
+~~~text
+game pennies(Even, Odd):
     bits = (0, 1)
-    x, y = simultaneous(choose(Even, "bit", bits), choose(Odd, "bit", bits))
+    simultaneous:
+        x = choose(Even, "bit", bits)
+        y = choose(Odd, "bit", bits)
     score = 1 if x == y else -1
     return payoff(Even=score, Odd=-score)
 ~~~
@@ -34,7 +35,54 @@ That changes the rounds while giving Odd the same opportunities as in
 the joint game. Sequencing, disclosure and the knowledge available at a
 decision are three separate questions.
 
-## Four effects and ordinary calls
+The [126/74 version](../examples/games/odds.las) gives a useful test of
+a proposed implementation. Translate every profile of the simultaneous
+game to the posted one by letting Odd ignore the delivery. If the
+probabilities of answering one are `p` and `q`, the probabilities of
+`00, 01, 10, 11` in either game are
+
+~~~text
+(1-p)(1-q),  (1-p)q,  p(1-q),  pq.
+~~~
+
+Thus the translated profiles preserve the distribution of answer pairs
+and their payoffs. They do change the transcript. A deviation by Odd in
+the posted game can condition on the first bit. At `p = q = 1/2` that
+deviation earns 126 instead of 100. No single independent bias does
+that against a fair Even. To transfer an equilibrium result one needs
+an argument about deviations available to each player in the target.
+[These examples](../tests/test_syntax.py) also isolate a change in who
+controls an event, holding the payoff distribution under fair play fixed.
+
+## What a game supplies
+
+A rule can describe its next interaction even when a solver cannot
+enumerate the whole game. The [referee](../las/runtime.py) exposes the
+current event, its local decision interfaces and a continuation. Each
+legal reply produces another position. A trajectory records what actually
+happened. An exhaustive audit compares histories, including paths the
+chosen players would never take. A strategy profile supplies probabilities
+at player nodes. Only the chance law belongs to the rules.
+
+[OpenSpiel's game and state interfaces](https://openspiel.readthedocs.io/en/latest/concepts.html)
+distinguish a game from one history and its possible transitions.
+[PettingZoo's parallel API](https://pettingzoo.farama.org/api/parallel/)
+accepts joint actions and reports rewards, terminations and truncations.
+LAS makes a joint request a single event even when only a subset of
+players acts. A round ends after all of those actors have answered.
+A simulation cutoff returns a position that can continue. Giving it a
+terminal payoff would change the incentives of a game like the
+[rally](../examples/games/rally.las).
+
+The [space interface in Gymnasium](https://gymnasium.farama.org/api/spaces/)
+separates membership from sampling. LAS needs a further distinction.
+Validating one bid is a comparison, sampling a uniform bid needs an
+integer ticket, and listing all the alternatives for a solver costs at
+least the number of bids. The [auction](../examples/games/auction.las)
+has `(10^12 + 1)^4` complete histories and a short play. A bound on the
+third operation should leave the first two available.
+
+## Effects and ordinary calls
 
 | The author writes | What the referee needs | What the player sees |
 |---|---|---|
@@ -42,6 +90,7 @@ decision are three separate questions.
 | `choose` or `collect` | One nonempty menu per acting player in a joint round | Their own request, then their answer |
 | `show` | Recipients, label and data | The labeled value if addressed to them |
 | `pay` | An asset, source, destination and funded amount | A delivery only if the game specifies one |
+| `reward` | A player, stream and signed exact amount | A delivery only if the game specifies one |
 
 `to=` adds a disclosure, including after a joint request has closed.
 A pure valuation attaches preferences to a result. Use an explicit
@@ -100,7 +149,7 @@ and `GameTheory/Protocol/Information.lean`. [Factored-observation
 games](https://arxiv.org/abs/1906.11110) motivate treating the scheduling
 of observations carefully. LAS keeps perfect recall. Outside a synchronized
 product it supplies no clock. A player can receive their next request after
-a variable number of other players' moves. A synchronized product checks
+a variable number of other players' moves. The audit of a synchronized product checks
 local round predictability first, because the other table can give the
 player a way to count rounds.
 
@@ -164,7 +213,8 @@ funds and mapping from each player's pre-decision history to a labeled,
 ordered menu. Then it compares a finite table.
 
 * Each key includes every role's full transcript, the ordered decision
-  rounds, nonzero closing balances and the vector of utilities. Order
+  rounds, nonzero closing balances, the vector of utilities and the stream
+  of rewards tagged with the number of completed decision rounds. Order
   within one joint decision is internal. Each player's order of messages
   remains significant, including after their final choice.
 * For a form without a valuation, retain the referee's result and account

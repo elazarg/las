@@ -1,0 +1,170 @@
+"""The referee at one position. Taking a step never visits a sibling history."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from fractions import Fraction
+from math import lcm
+from random import Random
+
+from . import spaces
+from .api import FormGame
+from .kernel import (Domain, Done, Draw, Game, Outcome, Position, Reward, Round, Step,
+                     _choices, _effect_scope, _initial, _outcome, equally_likely)
+from .values import action, checked, number, public, require
+
+
+def depth_first(visit, *root):
+    """Stream a tree of successor arguments without recursing per game step."""
+    stack = [visit(*root)]
+    while stack:
+        child = next(stack[-1], None)
+        if child is None:
+            stack.pop()
+        else:
+            stack.append(visit(*child))
+
+
+def transitions(game, node, state, observe, decisions, draws=lambda effect: effect.law):
+    """Shared stepping relation for execution, audits and extensive form.
+
+    The original experimental kernel restricted rewards to integers. LAS
+    records exact rational rewards with the same scope and delivery rules.
+    """
+    event = node.effect
+    if not isinstance(event, Reward):
+        return _choices(game, node, state, observe, decisions, draws)
+    _effect_scope(game, event, node.scope)
+    number(event.amount)
+    updated = replace(state, rewards=state.rewards + (event,), trace=state.trace + ((event,),))
+    return ((node.resume(None), updated, Fraction(1)),)
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    player: str
+    prompt: str
+    menu: Sequence
+    view: tuple
+
+    def sample(self, rng, profile):
+        if profile is equally_likely:
+            return spaces.sample(self.menu, rng)
+        law = checked(profile)(self.player, self.prompt, self.menu, self.view)
+        return sample_law(law.items(), rng)
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    outcome: Outcome
+    utilities: tuple | None
+
+
+def conclude(game, node, state):
+    if isinstance(game, FormGame):
+        return Result(Outcome(public(node.value), tuple(sorted(state.balances.items())),
+                              state.rewards, state.trace, tuple(state.views.items()), state.rounds),
+                      None)
+    return Result(*_outcome(game, node, state))
+
+
+def sample_law(law, rng):
+    """Sample an exact discrete law with one integer ticket."""
+    if isinstance(law, spaces.Uniform):
+        return spaces.sample(law.values, rng)
+    total = lcm(*(Fraction(w).denominator for _, w in law))
+    ticket = rng.randrange(total)
+    for value, w in law:
+        ticket -= int(w * total)
+        if ticket < 0:
+            return value
+    raise AssertionError("incomplete distribution")
+
+
+_MISSING = object()
+
+
+@dataclass(frozen=True, slots=True)
+class Referee:
+    """Trusted, branchable position. Give players only their own Decision."""
+
+    game: Game = field(repr=False)
+    _node: Step = field(repr=False)
+    state: Position = field(repr=False)
+
+    @property
+    def event(self):
+        return self._node.effect
+
+    @property
+    def decisions(self):
+        """All actors in one round receive views from the same position."""
+        if not isinstance(self.event, Round):
+            return ()
+        result = []
+        for r in self.event.requests:
+            view = self.state.views[r.player]
+            domain = r.domain(view) if callable(r.domain) else r.domain
+            require(isinstance(domain, Domain), "a request must supply a domain")
+            result.append(Decision(r.player, r.name, domain.values, view))
+        return tuple(result)
+
+    def advance(self, reply=_MISSING):
+        """Supply a joint answer map, a chance value, or nothing for a forced event."""
+        event = self.event
+        if isinstance(event, Round):
+            requests = self.decisions
+            require(isinstance(reply, Mapping) and reply.keys() == {d.player for d in requests},
+                    "expected exactly one answer per acting player")
+            reply = tuple(action(d.menu, reply[d.player], d.prompt) for d in requests)
+        elif isinstance(event, Draw):
+            require(reply is not _MISSING, f"expected a draw for {event.name!r}")
+            support = (event.law.values if isinstance(event.law, spaces.Uniform)
+                       else (x for x, _ in event.law))
+            reply = action(support, reply, event.name)
+        else:
+            require(reply is _MISSING, "this event takes no answer")
+        return self._advance(reply)
+
+    def _advance(self, reply):
+        ((node, state, _),) = transitions(self.game, self._node, self.state, lambda *_: None,
+                                         lambda _: ((reply, 1),), lambda _: ((reply, 1),))
+        return _position(self.game, node, state)
+
+    def sample(self, rng, profile=equally_likely):
+        """Take exactly one step under a profile. No search or strategy completion."""
+        if isinstance(self.event, Round):
+            return self._advance(tuple(d.sample(rng, profile) for d in self.decisions))
+        if isinstance(self.event, Draw):
+            return self._advance(sample_law(self.event.law, rng))
+        return self._advance(None)
+
+
+def _position(game, node, state):
+    if isinstance(node, Done):
+        return conclude(game, node, state)
+    _effect_scope(game, node.effect, node.scope)
+    return Referee(game, node, state)
+
+
+def begin(game):
+    return _position(game, game.program, _initial(game))
+
+
+def run(game, profile=equally_likely, *, rng=None, steps=None, observe=None):
+    """Sample one play. A bounded prefix is resumable and has no terminal score.
+
+    A trusted analyst may observe each transition as (before, after).
+    """
+    require(steps is None or (type(steps) is int and steps >= 0), "expected nonnegative steps")
+    rng = Random() if rng is None else rng
+    position = begin(game)
+    while isinstance(position, Referee) and steps != 0:
+        before = position
+        position = before.sample(rng, profile)
+        if observe is not None:
+            observe(before, position)
+        if steps is not None:
+            steps -= 1
+    return position

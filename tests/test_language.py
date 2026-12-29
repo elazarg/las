@@ -116,7 +116,7 @@ class Source(Case):
             ('x = [0 for p in (A, B) for n in range(2)]', 'one finite generator'),
             ('x = []', 'unsupported expression'),
             ('x = [i for i in range(3)]\nreturn payoff(A=i,B=0)', 'unbound'),
-            ('while True:\n    return payoff(A=2, B=3)', 'unsupported statement'),
+            ('while True:\n    break', 'unsupported statement'),
             ('a, b = (1, 2, 3)', 'unpack'),
             ('assert False, "contract failed"', 'contract failed'),
         ]:
