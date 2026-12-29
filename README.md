@@ -5,7 +5,7 @@ chance decides, who learns each fact and how play is scored. You can play
 a role, simulate a match or hand a position to an analyzer. No solver
 needs to finish before a game can start.
 
-[Language guide](docs/las.md) · [Games](examples/games) ·
+[Start here](docs/las.md) · [Five arguments](docs/arguments.md) · [Games](examples/games) ·
 [Library](examples/library) · [Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
 
 ## What did Odd learn?
@@ -36,12 +36,13 @@ In the second game `to=Odd` delivers the bit. The annotation `knows=e`
 asks the checker to verify what Odd knows. It sends no information.
 
 From the repo root, run these commands with Python 3.10 or newer.
-Only the standard library is needed.
+Only the standard library is needed. On systems without an executable
+script launcher, use `python3 -m las.cli` in place of `./bin/las`.
 
 ~~~sh
-python3 -m las.cli play examples/games/odds.las --player Odd --game posted --seed 7
-python3 -m las.cli analyze examples/games/odds.las
-python3 -m las.cli analyze examples/games/odds.las --game posted
+./bin/las play examples/games/odds.las --player Odd --game posted --seed 7
+./bin/las analyze examples/games/odds.las
+./bin/las analyze examples/games/odds.las --game posted
 ~~~
 
 | Rules | Average payoffs under uniform play | Odd's best reply against uniform Even | Gain |
@@ -63,9 +64,9 @@ values per bidder and as many possible bids. The [rally](examples/games/rally.la
 ends when a player leads by two. There is no fixed last round.
 
 ~~~sh
-python3 -m las.cli describe examples/games/auction.las --json
-python3 -m las.cli simulate examples/games/auction.las --strategy truthful --seed 7 --trace
-python3 -m las.cli simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
+./bin/las describe examples/games/auction.las --json
+./bin/las simulate examples/games/auction.las --strategy truthful --seed 7 --trace
+./bin/las simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
 ~~~
 
 - `describe` lists roles, funding and rule sites without starting play.
@@ -75,8 +76,9 @@ python3 -m las.cli simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
   play. `law` and `analyze` ask exact questions. Hitting a search budget
   returns **inconclusive**, exit code 3. A rule violation returns code 2.
 
-See the [referee API](docs/las.md#python-interface) for branching, resuming
-and writing a custom tool.
+Use `simulate --json` to save a private play with its moves, signals,
+probabilities, payments and scores. [Branch from a saved play](docs/records.md)
+or use the [referee API](docs/las.md#python-interface).
 
 ## How much can we establish without solving a game?
 
@@ -97,8 +99,8 @@ The responder accepts at least half. Change only the proposer to always
 offer half.
 
 ~~~sh
-python3 -m las.cli evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve
-python3 -m las.cli evaluate examples/games/odds.las --game posted --deviation Odd=react
+./bin/las evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve
+./bin/las evaluate examples/games/odds.las --game posted --deviation Odd=react
 ~~~
 
 The first command shows an exact gain of **¼**. Three plays suffice, two
@@ -119,56 +121,7 @@ def spends_exactly(plan, amount):
 plans = where(vector(3, upto(100)), spends_exactly, 100)
 ~~~
 
-[More on legal moves and strategies](docs/las.md#describe-the-legal-moves) ·
-[Worked arguments](docs/arguments.md)
-
-## When is it worth telling the truth?
-
-A seller sees the quality of a book. The buyer sees the seller's claim.
-The seller may lie. This is an entire game, including a proposed strategy.
-Save it as `book.las`.
-
-~~~text
-grades = ("Low", "High")
-
-game book(Seller, Buyer):
-    fund("Coin", Buyer=1)
-    fund("Book", Seller=1)
-    quality = draw("quality", grades, to=Seller)
-    claim = choose(Seller, "claim", grades, to=Buyer)
-    order = choose(Buyer, "order", ("Pass", "Buy"),
-                   knows=claim, possible=(quality, grades))
-    price = 0
-    if order == "Buy":
-        price = 1
-        pay("Coin", Buyer, Seller, price)
-        pay("Book", Seller, Buyer, 1)
-    penalty = 1 if quality != claim else 0
-    return payoff(Seller=price - penalty, Buyer=price if quality == "High" else -price)
-
-strategy trust(player, prompt, menu, view):
-    if prompt == "claim":
-        return last(view, "quality")
-    return "Buy" if last(view, "claim") == "High" else "Pass"
-~~~
-
-The buyer must know the claim when ordering. Both qualities must still
-be possible under the rules. LAS checks these two promises across every
-legal play, including lies. Neither check sends the buyer a message.
-
-Try the [included version](examples/library/market.las), which lets you
-change the lying cost without editing the rules.
-
-~~~sh
-python3 -m las.cli play examples/library/market.las --player Buyer --strategy trust --seed 7
-python3 -m las.cli analyze examples/library/market.las --strategy trust
-python3 -m las.cli law examples/library/market.las --strategy trust --player Buyer
-python3 -m las.cli analyze examples/library/market.las --strategy trust --game cheap_talk
-~~~
-
-With a lying cost of one, both players earn **½** in expectation and
-neither can improve alone. At zero cost, the seller can gain **½** by
-always claiming high quality. The legal moves and observations stayed the same.
+[More on legal moves and strategies](docs/las.md#describe-the-legal-moves)
 
 ## What can a caller rely on?
 
@@ -187,10 +140,10 @@ collects simultaneous bids, transfers the lot and announces the price.
 The other offers the winner an upgrade priced up to their remaining balance.
 
 ~~~sh
-python3 -m las.cli check examples/library/auction.las --game upgrade
-python3 -m las.cli resources examples/library/auction.las --game upgrade
-python3 -m las.cli analyze examples/library/auction.las --strategy truthful --at bid
-python3 -m las.cli analyze examples/library/auction.las --game upgrade --strategy truthful --at bid
+./bin/las check examples/library/auction.las --game upgrade
+./bin/las resources examples/library/auction.las --game upgrade
+./bin/las analyze examples/library/auction.las --strategy truthful --at bid
+./bin/las analyze examples/library/auction.las --game upgrade --strategy truthful --at bid
 ~~~
 
 Truthful bidding is an equilibrium in the basic sale. In the second client,
@@ -206,8 +159,8 @@ drawing private values. Then try [sending each valuation to the rival](examples/
 The last command is meant to fail.
 
 ~~~sh
-python3 -m las.cli relink examples/las/open_bids.las examples/las/orders.las examples/library/orders_split.las
-python3 -m las.cli relink examples/las/open_bids.las examples/las/orders.las examples/library/orders_swapped.las
+./bin/las relink examples/las/open_bids.las examples/las/orders.las examples/library/orders_split.las
+./bin/las relink examples/las/open_bids.las examples/las/orders.las examples/library/orders_swapped.las
 ~~~
 
 The first replacement has 256 private histories to the original's 64.
@@ -225,6 +178,10 @@ explains exactly what counts, including terminal observations.
 
 | Question | Source |
 |---|---|
+| Does moving first confer an advantage if the answer stays private? | [Joint, hidden and posted bits](examples/games/odds.las) |
+| Can an incredible threat be part of a Nash equilibrium? | [Entry and an unreached decision](examples/games/entry.las) |
+| How much does waiting cost? | [The same jobs under two discount rates](examples/games/work.las) |
+| When does telling the truth pay? | [A private quality, a public claim and a lying cost](examples/library/market.las) |
 | Can the same pair of choices describe coordination and opposition? | [A game form and two scoring rules](examples/library/two_bits.las) |
 | How much is switching worth after the host opens door two? | [A strategic host and an automatic host](examples/library/doors.las) |
 | What if one player controls two answers? | [One coordinated choice](examples/library/pairs.las) |
@@ -236,23 +193,27 @@ explains exactly what counts, including terminal observations.
 | Does the board game stop at the first win? | [All nine squares, including early exits](examples/library/board.las) |
 
 ~~~sh
-python3 -m las.cli views examples/library/three_cards.las --player First
-python3 -m las.cli analyze examples/library/three_cards.las --strategy bluff
-python3 -m las.cli check examples/library/board.las --outcomes
-python3 -m las.cli play examples/library/board.las --player X --seed 7
-python3 -m las.cli rounds examples/library/pledges.las
-python3 -m las.cli efg examples/library/channel.las > channel.efg
+./bin/las views examples/library/three_cards.las --player First
+./bin/las analyze examples/library/three_cards.las --strategy bluff
+./bin/las check examples/library/board.las --outcomes
+./bin/las play examples/library/board.las --player X --seed 7
+./bin/las rounds examples/library/pledges.las
+./bin/las efg examples/library/channel.las > channel.efg
 ~~~
 
 ## Scope and verification
 
 LAS uses a trusted referee, fixed roles, exact arithmetic and perfect
-recall. Move spaces can be open. Built-in chance laws have finite support. Players observe their own answers and explicit
-disclosures. Physical timing and network behavior are outside the model.
-A completed audit covers every legal path. It can reuse positions in fully
-public games such as tic-tac-toe. Large private games can be expensive. The exhaustive
-analyzer needs finite listings. Uniform play needs a finite menu with
-a uniform sampler. Supply a strategy for an open move space. Finding an equilibrium from scratch is a separate problem.
+recall. Players observe their own answers and explicit disclosures.
+Physical timing and network behavior are outside the model. Use `tick`
+to model passing game time.
+
+Move spaces can be open. Built-in chance laws have finite support. Supply
+a strategy where uniform play is unavailable. A completed audit covers
+every legal path. It can reuse positions in fully public games such as
+tic-tac-toe. The exhaustive analyzer needs finite listings. It checks a
+proposed profile and finds unilateral best replies. Finding an equilibrium
+from scratch is a separate problem.
 
 ~~~sh
 python3 -m unittest discover
@@ -263,6 +224,7 @@ python3 -m trials.13.replay
 ~~~
 
 [Trial 13](trials/13/README.md) checks single histories against the exact
-audit. [Trial 12](trials/12/README.md) covers the earlier finite examples. Optional [Lean proofs](research/contracts) cover the arithmetic
+audit. [Trial 12](trials/12/README.md) covers the earlier finite examples.
+Optional [Lean proofs](research/contracts) cover the arithmetic
 of funding and the strategy argument for finite tables. The parser,
 interpreter and translation to those tables are tested Python code.

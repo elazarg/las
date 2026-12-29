@@ -111,6 +111,7 @@ class Compiler:
         self.only_choices = True
         self.sites = []
         self.uses = {}
+        self.read_constants = {}
 
     def expression(self, node, scope):
         """Build a pure reader of a frame. Effects have no evaluation order here."""
@@ -128,6 +129,7 @@ class Compiler:
                 return lambda env: env[ident]
             expect(ident in self.constants, node, f"unbound name {ident}")
             x = self.constants[ident]
+            self.read_constants[ident] = x
             return lambda env: x
         if isinstance(node, ast.Tuple):
             parts = tuple(map(read, node.elts))
@@ -209,7 +211,7 @@ class Compiler:
         at = site(node)
         if label in GROUPS:
             self.sites.append((at, label, ast.unparse(node.args[0])
-                               if label == "schedule" and node.args else ""))
+                               if label == "schedule" and node.args else "", ()))
             if label == "schedule":
                 names = tuple(named)
                 expect(len(names) >= 2 and len(node.args) == 1, node,
@@ -237,30 +239,37 @@ class Compiler:
             expect(rule is not None and rule.pure and len(rule.params) == 1 + len(params),
                    ref, "expected a pure legality rule with the move as its first argument")
             self.uses[ref.id] = rule
-            self.sites.append((at, label, ast.unparse(node)))
+            self.sites.append((at, label, ast.unparse(node),
+                               (("moves", ast.unparse(base)), ("predicate", ref.id))))
             fn = lambda values, *args: v.restricted(values, rule, *args)
             effectful = False
         elif primitive:
             fn = PURE.get(label) or EFFECTS.get(label)
             expect(fn is not None, node, f"unknown procedure {label}")
-            expect(not named or label in ("payoff", "record", "choose", "request", "draw"),
+            expect(not named or label in ("payoff", "record", "choose", "request", "draw", "scores"),
                    node, f"{label} expects positional arguments")
+            if label == "scores":
+                expect(named.keys() <= {"discount"}, node, "unknown named argument to scores")
             if label in ("choose", "request", "draw"):
                 allowed = {"to", "weights"} if label == "draw" else {"knows", "possible"}
                 if label == "choose":
                     allowed.add("to")
                 expect(named.keys() <= allowed, node, f"unknown named argument to {label}")
             try:
-                inspect.signature(fn).bind(*node.args, **named)
+                bound = inspect.signature(fn).bind(*node.args, **named)
             except TypeError as exc:
                 fail(at, f"{label} {exc}")
             effectful = label in EFFECTS
             if effectful or label in {"request", "payoff", "scores", "net"}:
-                self.sites.append((at, label, ast.unparse(node)))
+                args = named if label == "payoff" else bound.arguments
+                terms = tuple((k, ast.unparse(x)) for k, x in args.items()
+                              if isinstance(x, ast.expr))
+                self.sites.append((at, label, ast.unparse(node), terms))
         else:
             callee = self.functions[label]
             self.uses[label] = callee
-            self.sites.append((at, "call", ast.unparse(node)))
+            terms = tuple((k, ast.unparse(x)) for k, x in zip(callee.params, node.args))
+            self.sites.append((at, "call", ast.unparse(node), terms))
             expect(not named and len(node.args) == len(callee.params), node,
                    f"{label} expects {len(callee.params)} positional arguments")
             effectful = not callee.pure
@@ -307,14 +316,14 @@ class Compiler:
                 else:
                     continues = False
             elif isinstance(node, ast.For) and not node.orelse:
-                self.sites.append((at, "for", f"for {ast.unparse(node.target)} in {ast.unparse(node.iter)}"))
+                self.sites.append((at, "for", f"for {ast.unparse(node.target)} in {ast.unparse(node.iter)}", ()))
                 seq = self.expression(node.iter, scope)
                 self.code.append(None)
                 self.block(node.body, scope.union(pattern(node.target)))
                 self.code.append(Jump(pc))
                 self.code[pc] = Loop(seq, setter(node.target), len(self.code), at)
             elif isinstance(node, ast.While) and not node.orelse:
-                self.sites.append((at, "while", "while " + ast.unparse(node.test)))
+                self.sites.append((at, "while", "while " + ast.unparse(node.test), ()))
                 test = self.expression(node.test, scope)
                 self.code.append(None)
                 self.block(node.body, scope)
@@ -366,4 +375,5 @@ class Compiler:
         self.block(node.body, params)
         return Function(params, tuple(self.code), self.pure, site(node),
                         only_choices=self.only_choices and not self.pure, name=node.name,
-                        sites=tuple(self.sites), uses=tuple(self.uses.items()))
+                        sites=tuple(self.sites), uses=tuple(self.uses.items()),
+                        definition=node.definition, constants=tuple(self.read_constants.items()))

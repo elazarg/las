@@ -88,9 +88,13 @@ def parse(text, filename):
     for child in ast.walk(tree):
         if hasattr(child, "lineno"):
             child.file = filename
+    lines = text.splitlines()
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.lineno in declarations:
-            _declaration(node, declarations[node.lineno])
+        if isinstance(node, ast.FunctionDef):
+            first = node.decorator_list[0] if node.decorator_list else node
+            node.definition = "\n".join(lines[first.lineno-1:node.end_lineno])
+            if node.lineno in declarations:
+                _declaration(node, declarations[node.lineno])
     if groups:
         tree = _Groups(groups).visit(tree)
     ast.fix_missing_locations(tree)

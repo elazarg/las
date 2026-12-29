@@ -7,8 +7,9 @@ from pathlib import Path
 from random import Random
 import sys
 
-from . import api, audit, description, efg, evaluation, limits, render, runtime, spaces
+from . import api, audit, description, efg, evaluation, interchange, limits, render, runtime, spaces
 from .contracts import contract, funding, relink
+from .effects import Tick
 from .kernel import InvalidGame, Reward, Round, Show, Transfer, equally_likely
 from .play import interactive
 from .values import require
@@ -18,7 +19,9 @@ def describe(symbols, name, table, as_json):
     strategies = [k for k, v in symbols.items() if isinstance(v, api.Strategy)]
     detail = description.describe(table)
     if as_json:
-        print(json.dumps({"name": name, "strategies": strategies, **detail}, indent=2))
+        policies = {k: description.profile(symbols[k]) for k in strategies}
+        print(json.dumps({"name": name, "strategies": strategies, "policies": policies, **detail},
+                         indent=2))
         return
     for line in description.lines(name, detail):
         print(line)
@@ -39,6 +42,9 @@ def _event(row):
         return f"pay {effect.amount} {effect.asset}  {effect.source} → {effect.target}"
     if isinstance(effect, Reward):
         return f"reward {effect.player}  {effect.stream} {effect.amount}"
+    if isinstance(effect, Tick):
+        at = ".".join(effect.table)
+        return f"tick {effect.periods}" + (f" at {at}" if at else "")
     return str(effect)
 
 
@@ -55,6 +61,13 @@ def _transition(before, after):
 def simulate(game, strategy, label, args):
     require(args.runs > 0, "expected a positive number of runs")
     rng = Random(args.seed)
+    if args.json:
+        samples = [interchange.sample(game, strategy, rng=rng, steps=args.steps)
+                   for _ in range(args.runs)]
+        print(json.dumps({"name": args.game or Path(args.file).stem, "players": game.players,
+                          "funds": interchange.balances(game.funds.items()), "profile": label,
+                          "seed": args.seed, "runs": samples}, indent=2))
+        return
     scores, stopped = Counter(), 0
     for i in range(args.runs):
         if args.trace:
@@ -305,7 +318,9 @@ def main(argv=None):
         if action == "simulate":
             cmd.add_argument("--runs", type=int, default=1, help="number of independent plays")
             cmd.add_argument("--steps", type=int, help="stop a play after this many referee events")
-            cmd.add_argument("--trace", action="store_true", help="print the private referee trace")
+            output = cmd.add_mutually_exclusive_group()
+            output.add_argument("--trace", action="store_true", help="print the private referee trace")
+            output.add_argument("--json", action="store_true", help="write private play records as JSON")
         if action == "check":
             cmd.add_argument("--outcomes", action="store_true", help="count histories by result")
             cmd.add_argument("--timing", action="store_true",

@@ -118,6 +118,19 @@ def reward(player, label, amount):
     return perform(Reward(name(player), name(label), number(amount)))
 
 
+@dataclass(frozen=True, slots=True)
+class Tick:
+    periods: int
+    table: tuple = ()
+
+
+def tick(periods=1):
+    """Only the designer advances game time. Table clocks are independent."""
+    periods = integer(periods)
+    require(periods > 0, "tick expects a positive number of periods")
+    return perform(Tick(periods))
+
+
 # Only these short, existing resource primitives use generator replay. The
 # caller and its local environment have already been saved by the machine.
 def commit(entries, players):
@@ -158,7 +171,7 @@ def exercise(token):
 
 
 EFFECTS = {
-    "draw": draw, "choose": choose, "show": show, "pay": pay, "reward": reward,
+    "draw": draw, "choose": choose, "show": show, "pay": pay, "reward": reward, "tick": tick,
     "collect": collect,
     "commit": commit, "cancel": cancel, "open_in": open_in,
     "grant": lambda req: procedure(grant, req), "delegate": delegate, "exercise": exercise,

@@ -363,10 +363,25 @@ def payoff(**entries):
 @dataclass(frozen=True, slots=True)
 class Scores:
     stream: str
+    discount: int | Fraction = 1
+
+    def __post_init__(self):
+        name(self.stream)
+        require(0 <= number(self.discount) <= 1, "discount must be between 0 and 1")
 
     def evaluate(self, players, funds, outcome):
-        stream = name(self.stream)
-        return tuple(outcome.score(p, stream) for p in players)
+        from .effects import Tick
+        from .kernel import Reward
+        if self.discount == 1:
+            return tuple(outcome.score(p, self.stream) for p in players)
+        totals = dict.fromkeys(players, 0)
+        elapsed = 0
+        for event, *_ in outcome.trace:
+            if isinstance(event, Tick) and not event.table:
+                elapsed += event.periods
+            elif isinstance(event, Reward) and event.stream == self.stream:
+                totals[event.player] += event.amount * self.discount ** elapsed
+        return tuple(reduced(totals[p]) for p in players)
 
 
 def divide(a, b):

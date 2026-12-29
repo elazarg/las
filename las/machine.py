@@ -58,6 +58,8 @@ class Function:
     name: str = ""
     sites: tuple = ()
     uses: tuple = field(default=(), repr=False)
+    definition: str = field(default="", repr=False, compare=False)
+    constants: tuple = field(default=(), repr=False, compare=False)
     _memo: dict = field(default_factory=dict, repr=False, compare=False)
 
     def run(self, *args, checkpoint=None):

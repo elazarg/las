@@ -15,8 +15,8 @@ can draw the bit or the player can choose it. The result is visible to
 the player in both games.
 
 ~~~sh
-python3 -m las.cli analyze examples/games/control.las
-python3 -m las.cli analyze examples/games/control.las --game discretion
+./bin/las analyze examples/games/control.las
+./bin/las analyze examples/games/control.las --game discretion
 ~~~
 
 Both pay 0 and 1 with equal probability under fair play. In the first,
@@ -39,11 +39,11 @@ Different bits reverse those awards.
 | `posted` | Even | Even's bit | 126 |
 
 ~~~sh
-python3 -m las.cli rounds examples/games/odds.las
-python3 -m las.cli rounds examples/games/odds.las --game hidden
-python3 -m las.cli views examples/games/odds.las --game hidden --player Odd
-python3 -m las.cli views examples/games/odds.las --game posted --player Odd
-python3 -m las.cli evaluate examples/games/odds.las --game posted --deviation Odd=react
+./bin/las rounds examples/games/odds.las
+./bin/las rounds examples/games/odds.las --game hidden
+./bin/las views examples/games/odds.las --game hidden --player Odd
+./bin/las views examples/games/odds.las --game posted --player Odd
+./bin/las evaluate examples/games/odds.las --game posted --deviation Odd=react
 ~~~
 
 There are two rounds in both sequential games. Odd has one decision view
@@ -75,7 +75,7 @@ through one is legal. The responder accepts a share of at least half.
 A proposer offers a third or a half with equal probability.
 
 ~~~sh
-python3 -m las.cli evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve --outcomes
+./bin/las evaluate examples/games/divide.las --strategy bargain --deviation Proposer=halve --outcomes
 ~~~
 
 The two original outcomes are rejection with payoff 0 and agreement with
@@ -97,9 +97,9 @@ and accommodation pay `(1, 1)`. Fighting after entry pays `(-1, -1)`.
 The `threat` profile specifies staying out and fighting if entry occurs.
 
 ~~~sh
-python3 -m las.cli analyze examples/games/entry.las --strategy threat --at fight
-python3 -m las.cli evaluate examples/games/entry.las --strategy threat --deviation Entrant=enter
-python3 -m las.cli evaluate examples/games/entry.las --strategy enter --deviation Incumbent=threat
+./bin/las analyze examples/games/entry.las --strategy threat --at fight
+./bin/las evaluate examples/games/entry.las --strategy threat --deviation Entrant=enter
+./bin/las evaluate examples/games/entry.las --strategy enter --deviation Incumbent=threat
 ~~~
 
 The threat profile is a Nash equilibrium. Changing only the entrant
@@ -119,9 +119,9 @@ for simultaneous bids. In one [client](../examples/library/auction.las)
 the game ends there. In a second client the winner can buy an upgrade.
 
 ~~~sh
-python3 -m las.cli analyze examples/library/auction.las --strategy truthful --at bid
-python3 -m las.cli analyze examples/library/auction.las --game upgrade --strategy truthful --at bid
-python3 -m las.cli resources examples/library/auction.las --game upgrade
+./bin/las analyze examples/library/auction.las --strategy truthful --at bid
+./bin/las analyze examples/library/auction.las --game upgrade --strategy truthful --at bid
+./bin/las resources examples/library/auction.las --game upgrade
 ~~~
 
 The same truthful bids have zero unilateral gain in the first client.

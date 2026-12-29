@@ -1,6 +1,7 @@
 # LAS · A language for games
 
 Run the following commands from the repository root with Python 3.10 or newer.
+The executable `./bin/las` is a short spelling of `python3 -m las.cli`.
 The interpreter uses only the standard library. A game and all its libraries
 can be written in `.las` files. The parser uses Python's indentation and
 expression syntax. LAS resolves its own names and interprets a restricted
@@ -39,6 +40,8 @@ Use `simulate` to sample one history or several independent plays.
 prints a joint round on one line. `--steps` stops each play after a number
 of referee events. A cutoff has no utility. Only finished plays enter the
 reported counts. Use a seed to replay a sample with the same interpreter.
+Use `--json` to [record and replay private histories](records.md), including
+the actual player distributions at every decision.
 
 ~~~sh
 python3 -m las.cli describe examples/games/auction.las
@@ -382,6 +385,42 @@ neither probabilities nor preferences. To ask for more decisions after the
 result, call an ordinary procedure in a new game, as in the [upgrade
 sale](../examples/library/auction.las).
 
+## When does a reward count?
+
+The [jobs form](../examples/games/work.las) offers quick or slow work.
+Both cost one unit of effort now. Quick work pays four after one period.
+Slow work pays seven after two. Here are two valuations of the same form.
+
+~~~text
+def total(job):
+    return scores("earnings")
+
+def discounted(job):
+    return scores("earnings", discount=1 / 2)
+
+work = value(jobs, total)
+impatient = value(jobs, discounted)
+~~~
+
+~~~sh
+./bin/las analyze examples/games/work.las --at job
+./bin/las analyze examples/games/work.las --game impatient --at job
+~~~
+
+The first valuation prefers slow work, worth 6 versus 3. The second
+prefers quick work, worth 1 versus 3/4. A reward at elapsed time `t`
+contributes its amount times `discount` to the power `t`. The factor
+lies between zero and one inclusive. A reward at time zero always has
+weight one.
+
+Only `tick()` or `tick(n)` advances game time by one or `n` periods.
+A helper call, a draw and a decision take no implicit time. Procedures
+share their caller's clock. Whole games under `together` retain independent
+clocks. Neither a tick nor a reward informs any player. Use `show` if a
+player observes a deadline or score. The analyst can call
+`las.runtime.elapsed(state)`, or supply a tuple of table names as the
+second argument, to read declared time in a position or outcome.
+
 ## Describe the legal moves
 
 A referee needs to test a proposed answer. Sampling an answer or
@@ -666,6 +705,9 @@ expressions such as `"Yes" if ready else "No"`.
   a nonnegative integer. `integers(lo, hi)` includes both bounds and allows
   negative values. Large intervals use direct indexing and exact integer
   sizes. A comprehension over one still has to construct its result.
+  `updated` preserves compact intervals with a few edits. A draw can
+  use `weights=integers(1, n)` for increasing relative weights without
+  building a table of probabilities.
 - A comprehension such as `[i for i in range(9) if board[i] == None]`
   produces an immutable tuple. Use one generator per comprehension.
   `updated(board, i, mark)` returns a copy with one entry replaced.
@@ -683,6 +725,7 @@ expressions such as `"Yes" if ready else "No"`.
 | `draw(label, values)` | Uniform private chance by default. Optional `weights=` and `to=` specify the law and disclosure. |
 | `show(p, label, value)` | Send data to one player or a tuple of recipients. The recipient list controls disclosure. |
 | `pay(asset, source, target, amount)` | Move a nonnegative integer amount. Payment alone sends no observation. |
+| `tick(n)` | Advance game time by a positive integer number of periods. The default is one. |
 | `reward(p, stream, amount)` | Record a signed exact amount for the analyst. It sends no observation and moves no funds. |
 | `options(values)`, `answer(reply)` | Add a refusal to a menu and decode it to `None`. [Optional choice](../examples/las/choices.las) packages both. |
 | `commit(requests, audience)` | Collect simultaneous sealed submissions or refusals. Announce participation and return a pending handle. |

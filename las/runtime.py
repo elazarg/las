@@ -10,6 +10,7 @@ from random import Random
 
 from . import spaces
 from .api import FormGame
+from .effects import Tick
 from .kernel import (Domain, Done, Draw, Game, Outcome, Position, Reward, Round, Step,
                      _choices, _effect_scope, _initial, _outcome, equally_likely)
 from .values import accepts, action, checked, number, public, require
@@ -33,12 +34,20 @@ def transitions(game, node, state, observe, decisions, draws=lambda effect: effe
     records exact rational rewards with the same scope and delivery rules.
     """
     event = node.effect
+    if isinstance(event, Tick):
+        updated = replace(state, trace=state.trace + ((event,),))
+        return ((node.resume(None), updated, Fraction(1)),)
     if not isinstance(event, Reward):
         return _choices(game, node, state, observe, decisions, draws)
     _effect_scope(game, event, node.scope)
     number(event.amount)
     updated = replace(state, rewards=state.rewards + (event,), trace=state.trace + ((event,),))
     return ((node.resume(None), updated, Fraction(1)),)
+
+
+def elapsed(state, table=()):
+    """Count declared periods in a position or outcome, optionally at a named table."""
+    return sum(e.periods for e, *_ in state.trace if isinstance(e, Tick) and e.table == table)
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +127,10 @@ class Referee:
         return self._node.effect
 
     @property
+    def source(self):
+        return getattr(self._node, "site", "") or None
+
+    @property
     def decisions(self):
         """All actors in one round receive views from the same position."""
         if not isinstance(self.event, Round):
@@ -152,13 +165,18 @@ class Referee:
                                          lambda _: ((reply, 1),), lambda _: ((reply, 1),))
         return _position(self.game, node, state)
 
-    def sample(self, rng, profile=equally_likely):
+    def sample(self, rng, profile=equally_likely, *, record=None):
         """Take exactly one step under a profile. No search or strategy completion."""
+        laws, reply = (), None
         if isinstance(self.event, Round):
-            return self._advance(tuple(d.sample(rng, profile) for d in self.decisions))
-        if isinstance(self.event, Draw):
-            return self._advance(sample_law(self.event.law, rng))
-        return self._advance(None)
+            laws = tuple(d.distribution(profile) for d in self.decisions)
+            reply = tuple(sample_law(law, rng) for law in laws)
+        elif isinstance(self.event, Draw):
+            reply = sample_law(self.event.law, rng)
+        after = self._advance(reply)
+        if record is not None:
+            record(self, reply, laws)
+        return after
 
 
 def _position(game, node, state):
@@ -172,17 +190,18 @@ def begin(game):
     return _position(game, game.program, _initial(game))
 
 
-def run(game, profile=equally_likely, *, rng=None, steps=None, observe=None):
+def run(game, profile=equally_likely, *, rng=None, steps=None, observe=None, record=None):
     """Sample one play. A bounded prefix is resumable and has no terminal score.
 
     A trusted analyst may observe each transition as (before, after).
+    The record callback receives (before, reply, player_laws) for replay.
     """
     require(steps is None or (type(steps) is int and steps >= 0), "expected nonnegative steps")
     rng = Random() if rng is None else rng
     position = begin(game)
     while isinstance(position, Referee) and steps != 0:
         before = position
-        position = before.sample(rng, profile)
+        position = before.sample(rng, profile, record=record)
         if observe is not None:
             observe(before, position)
         if steps is not None:

@@ -1,5 +1,6 @@
 """Static information for designers and tools. No entry procedure is run."""
 
+from . import interchange, spaces
 from .api import Product
 from .values import require
 
@@ -7,19 +8,31 @@ from .values import require
 def _procedures(roots):
     seen = set()
 
+    def rules(domain):
+        if isinstance(domain, spaces.Restricted):
+            yield domain.rule
+            yield from rules(domain.base)
+        if isinstance(domain, spaces.Vector):
+            yield from rules(domain.entries)
+
     def visit(fn):
         if id(fn) in seen:
             return
         seen.add(id(fn))
         yield {
             "name": fn.name, "source": fn.site, "parameters": fn.params,
-            "pure": fn.pure,
+            "pure": fn.pure, "definition": fn.definition,
+            "constants": {k: ({"moves": interchange.menu(v)} if isinstance(v, spaces.Space)
+                              else interchange.data(v)) for k, v in fn.constants},
             "uses": {name: called.site for name, called in fn.uses},
-            "sites": [{"source": at, "kind": kind, "expression": text}
-                      for at, kind, text in fn.sites],
+            "sites": [{"source": at, "kind": kind, "expression": text, "arguments": dict(args)}
+                      for at, kind, text, args in fn.sites],
         }
         for _, called in fn.uses:
             yield from visit(called)
+        for _, val in fn.constants:
+            for rule in rules(val):
+                yield from visit(rule)
 
     for root in roots:
         yield from visit(root)
@@ -53,6 +66,11 @@ def describe(table):
         "valuation": table.valuation.site if table.valuation else None,
         "procedures": list(_procedures(roots)),
     }
+
+
+def profile(strategy):
+    """A named policy and any helper procedures it calls."""
+    return list(_procedures((strategy.function,)))
 
 
 def lines(name, detail):

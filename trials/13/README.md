@@ -34,8 +34,8 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
   its owner as a best reply than the chance bit. The second player gains
   26 from responding to a posted bit. See the [calculation](../../docs/design.md#the-smallest-working-example)
   for arbitrary independent biases.
-- The position replay agrees with the exhaustive audit on 58 exports,
-  3,657 legal histories and 1,655 player decision views. It branches through
+- The position replay agrees with the exhaustive audit on 61 exports,
+  3,663 legal histories and 1,658 player decision views. It branches through
   the public referee API, checking prompts, menus, transcripts, decision
   rounds, terminal results, utilities, balances, the full event log and
   chance weights with multiplicity. It visits the siblings in reverse order.
@@ -73,6 +73,12 @@ it also plays the strategies computed by the exhaustive solver and checks
 their actual gains. The [worked examples](../../docs/arguments.md) include
 a rational offer with a profitable deviation and a threat at an unreached
 decision.
+
+[Play records](../../tests/test_interchange.py) replay every prefix of
+eight sample plays and check the endpoint projections separately.
+[Game time](../../tests/test_periods.py) checks that the same form can
+support opposite preferences over payment dates. It also checks table
+clocks and the relative order of periods and rewards in comparisons.
 
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence

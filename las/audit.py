@@ -100,7 +100,9 @@ class _Views:
         player, prompt = req.player, req.name
         at = getattr(req, "site", "") or site
         try:
-            fresh = self.event(player, prefix, state, ("request", prompt, View(menu)))
+            # The descriptor itself is visible. A vector and a written-out
+            # menu with the same answers must not covertly encode a secret.
+            fresh = self.event(player, prefix, state, ("request", View((prompt, menu))))
         except InvalidGame as exc:
             if at:
                 raise SourceError(f"{at}: {exc}") from exc

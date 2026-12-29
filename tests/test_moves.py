@@ -145,6 +145,14 @@ class OpenMoves(Case):
         with self.assertRaises(limits.Inconclusive):
             audit.check(vector)
 
+    def test_menu_representation_cannot_disclose_a_hidden_bit(self):
+        self.reject("""
+            bit = draw("bit", (True, False))
+            choices = vector(1, (0, 1)) if bit else ((0,), (1,))
+            x = choose(A, "guess", choices)
+            return payoff(A=x[0], B=0)
+        """, "different next events")
+
     def test_integer_mixture_with_huge_support_in_an_open_domain(self):
         path = self.file("test", """
             game test(P):

@@ -91,12 +91,15 @@ third operation should leave the first two available.
 | `show` | Recipients, label and data | The labeled value if addressed to them |
 | `pay` | An asset, source, destination and funded amount | A delivery only if the game specifies one |
 | `reward` | A player, stream and signed exact amount | A delivery only if the game specifies one |
+| `tick` | A positive integer number of periods | No physical or implicit clock |
 
 `to=` adds a disclosure, including after a joint request has closed.
 A pure valuation attaches preferences to a result. Use an explicit
 return value for duration, effort, private types or scores whenever a
 later rule needs them. In particular, factoring a computation into more
-helpers cannot, by itself, advance an economic period.
+helpers cannot, by itself, advance an economic period. Only `tick`
+does that. [The jobs example](../examples/games/work.las) gives different
+optimal decisions under two valuations of one form.
 
 [Pauly's mechanism language](https://arxiv.org/abs/cs/0211002) shows how a
 simultaneous assignment fits into an imperative program. [Gala](https://ijcai.org/proceedings/1995/153)
@@ -132,6 +135,8 @@ pending responsibilities. A player sees their own ordered sequence of
 deliveries and answers. A strategy receives only that prefix, the role,
 the current prompt and the current menu. The [play interface](../las/play.py)
 uses the same four fields. A successful answer consumes the current turn.
+[Play records](records.md) retain private draws, policies, claims and
+source locations for an analyst. A player-facing request omits them.
 The [tree exporter](../las/efg.py) and [sequence form](../las/audit.py)
 derive their information sets from those same prefixes.
 
@@ -214,7 +219,7 @@ ordered menu. Then it compares a finite table.
 
 * Each key includes every role's full transcript, the ordered decision
   rounds, nonzero closing balances, the vector of utilities and the stream
-  of rewards tagged with the number of completed decision rounds. Order
+  of ticks and rewards tagged with the number of completed decision rounds. Order
   within one joint decision is internal. Each player's order of messages
   remains significant, including after their final choice.
 * For a form without a valuation, retain the referee's result and account

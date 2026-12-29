@@ -1,10 +1,12 @@
 """Synchronize independent referees without enumerating a player's joint move."""
 
 from collections import defaultdict
+from dataclasses import replace
 from itertools import product
 from math import prod
 
 from . import spaces
+from .effects import Tick
 from .factored import Analysis, Optimum
 from .kernel import Domain, Done, Draw, Parallel, Request, Round, Show, Step, equally_likely
 from .together import Together, _external, local_view
@@ -33,7 +35,9 @@ class Tables(Together):
         for table, pos in positions.items():
             while isinstance(pos, Referee) and not isinstance(pos.event, Round):
                 if not isinstance(pos.event, Parallel):
-                    external = _external(table, self.players[table], pos.event)
+                    external = (replace(pos.event, table=(table,) + pos.event.table)
+                                if isinstance(pos.event, Tick)
+                                else _external(table, self.players[table], pos.event))
                     if not isinstance(external, Show):
                         def resume(reply):
                             child = pos.advance(reply) if isinstance(external, Draw) else pos.advance()
