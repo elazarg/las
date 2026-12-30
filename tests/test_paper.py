@@ -1,5 +1,6 @@
 from fractions import Fraction as F
 from random import Random
+from shutil import copyfile
 
 from las import api, evaluation, runtime
 from research.paper import figures
@@ -38,3 +39,15 @@ class Paper(Case):
         pos = runtime.run(table.game, wait, steps=20, rng=Random(1))
         self.assertEqual(pos.progress.values, (F(3, 2), F(3, 2)))
         self.assertIn("Wait & Wait & $0$, $3$, $0$, $3$ & $10/9$ & $3/2$", figure)
+
+    def test_bridge_listings_with_their_sibling_modules(self):
+        for name in ("cards.las", "table.las", "auction.las", "scoring.las"):
+            copyfile(figures.BRIDGE / name, self.root / name)
+        path, figure = self.listing("teams")
+        m = api.load(path, parameters={"boards": 3})
+        result = runtime.run(m["teams"].game, m["practice"], rng=Random(7))
+        self.assertEqual(result.utilities[0], 5)
+        self.assertIn("$3$ & $150$ & $-100$ & $6$", figure)
+        path, figure = self.listing("lead")
+        self.assertEqual(api.entry(path, "exposed").analyze().replies["East"].value, 2)
+        self.assertIn("$13$ & Before & $13/2$ & $13$ & $13/2$", figure)

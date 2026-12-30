@@ -7,14 +7,17 @@ from random import Random
 import re
 
 from las import api, audit, evaluation, runtime
+from las.values import last
 
 GAMES = Path(__file__).resolve().parents[2] / "examples/games"
+BRIDGE = GAMES.parent / "bridge"
 
 
 def source(name):
-    text = (GAMES / f"{name}.las").read_text(encoding="utf-8")
-    rules, marker, _ = text.partition("\nstrategy ")
-    if not marker or r"\end{lstlisting}" in rules:
+    folder = BRIDGE if name in ("teams", "lead") else GAMES
+    text = (folder / f"{name}.las").read_text(encoding="utf-8")
+    rules = text.partition("\nstrategy ")[0]
+    if r"\end{lstlisting}" in rules:
         raise ValueError(f"check the listing boundary for {name}")
     return re.sub(r"\n{3,}", "\n\n", rules.rstrip())
 
@@ -99,19 +102,48 @@ def orchard():
                   r". The average counts all four years. Both numbers describe a prefix.")
 
 
-FIGURES = {"odds": odds, "auction": auction, "orchard": orchard}
+def teams():
+    m = api.load(BRIDGE / "teams.las", parameters={"boards": 3})
+    result = runtime.run(m["teams"].game, m["practice"], rng=Random(7))
+    view = dict(result.outcome.views)["RedN"]
+    rows = []
+    for board in last(view, "comparison"):
+        fields = dict(board.fields)
+        rows.append([number(fields[k]) for k in ("board", "open_ns", "closed_ns", "red")])
+    return figure("teams", ["Board", "Open N/S", "Closed N/S", "Red (IMPs)"], rows,
+                  r"One deal, two tables. Each unfinished room takes its next decision. "
+                  r"The rooms exchange scores only after all boards. With \texttt{boards} "
+                  r"set to 3, practice play and seed 7, Red scores "
+                  + number(last(view, "Red IMPs")) + " international matchpoints.")
+
+
+def lead():
+    rows = []
+    for tricks in (2, 13):
+        m = api.load(BRIDGE / "lead.las", parameters={"tricks": tricks})
+        for name, label in (("lead", "After"), ("exposed", "Before")):
+            change = evaluation.deviate(m[name].game, m["first"], "East", m["avoid_dummy"])
+            rows.append([number(tricks), label, number(change.baseline.expected[1]),
+                         number(change.changed.expected[1]), number(change.gain)])
+    return figure("lead", ["Tricks", "Dummy seen", "First card", "Avoid dummy", "Gain"], rows,
+                  r"East sees dummy before or after the opening lead. The baseline plays "
+                  r"the first legal card. East alone switches to a suit absent from dummy "
+                  r"when visible. The last three columns give exact expectations in tricks.")
+
+
+FIGURES = {"odds": odds, "auction": auction, "orchard": orchard, "teams": teams, "lead": lead}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", nargs="?", choices=FIGURES, help="default is all three figures")
+    parser.add_argument("name", nargs="?", choices=FIGURES, help="default is all figures")
     parser.add_argument("--document", action="store_true", help="include the LaTeX article wrapper")
     args = parser.parse_args()
     names = [args.name] if args.name else FIGURES
     body = "\n\n".join(FIGURES[name]() for name in names)
     if args.document:
         print(r"\documentclass[11pt]{article}")
-        print(r"\usepackage[paperwidth=6.4in,paperheight=7.5in,margin=0.45in]{geometry}")
+        print(r"\usepackage[paperwidth=6.4in,paperheight=8.35in,margin=0.45in]{geometry}")
         print(r"\usepackage[T1]{fontenc}")
         print(r"\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}")
         print(r"\IfFileExists{inconsolata.sty}{\usepackage{inconsolata}}{}")
