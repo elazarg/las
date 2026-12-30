@@ -396,9 +396,12 @@ class Scores:
     def evaluate(self, players, funds, outcome):
         from .effects import Tick
         from .kernel import Reward
-        if self.discount == 1:
-            return tuple(outcome.score(p, self.stream) for p in players)
         totals = dict.fromkeys(players, 0)
+        if self.discount == 1:
+            for reward in outcome.rewards:
+                if reward.stream == self.stream:
+                    totals[reward.player] += reward.amount
+            return tuple(reduced(totals[p]) for p in players)
         elapsed = 0
         for event, *_ in outcome.trace:
             if isinstance(event, Tick) and not event.table:
@@ -406,6 +409,39 @@ class Scores:
             elif isinstance(event, Reward) and event.stream == self.stream:
                 totals[event.player] += event.amount * self.discount ** elapsed
         return tuple(reduced(totals[p]) for p in players)
+
+
+@dataclass(frozen=True, slots=True)
+class Average:
+    """Mean reward per completed period. Infinite plays use the lower limit."""
+    stream: str
+
+    def __post_init__(self):
+        name(self.stream)
+
+    def mean(self, players, state, *, final=False):
+        from .effects import Tick
+        from .kernel import Reward
+        totals = dict.fromkeys(players, 0)
+        elapsed = 0
+        pending = []
+        for event, *_ in state.trace:
+            if isinstance(event, Reward) and event.stream == self.stream:
+                pending.append(event)
+            elif isinstance(event, Tick) and not event.table:
+                for reward in pending:
+                    totals[reward.player] += reward.amount
+                pending.clear()
+                elapsed += event.periods
+        if final:
+            require(elapsed, "average needs at least one period closed by tick()")
+            require(not pending, "close the final reward period with tick() before taking an average")
+        if not elapsed:
+            return None
+        return tuple(reduced(Fraction(totals[p], elapsed)) for p in players)
+
+    def evaluate(self, players, funds, outcome):
+        return self.mean(players, outcome, final=True)
 
 
 def divide(a, b):
@@ -430,5 +466,5 @@ PURE = {
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),
     "updated": updated, "record": record, "last": last, "mix": mix,
     "options": options, "answer": answer, "declined": declined,
-    "withheld": withheld, "payoff": payoff, "net": Net, "scores": Scores,
+    "withheld": withheld, "payoff": payoff, "net": Net, "scores": Scores, "average": Average,
 }

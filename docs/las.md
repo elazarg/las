@@ -469,7 +469,9 @@ def opposite_goals(pair):
 pennies = value(two_bits, opposite_goals)
 ~~~
 
-A valuation is a pure function of one result returning `payoff`, `scores` or `net`.
+A valuation can be a pure function of one result returning `payoff`,
+`scores`, `average` or `net`. It can also be a [stream objective](#games-that-continue-forever)
+that is available even if the form never returns.
 No player learns the return value unless the interaction discloses it.
 `check --outcomes` is for the analyst. It counts legal histories by return
 value for a form and by utility vector for a scored game. Counts give
@@ -513,6 +515,61 @@ clocks. Neither a tick nor a reward informs any player. Use `show` if a
 player observes a deadline or score. The analyst can call
 `las.runtime.elapsed(state)`, or supply a tuple of table names as the
 second argument, to read declared time in a position or outcome.
+
+## Games that continue forever
+
+A form may have no final decision. State its objective at the point of
+composition, where an analyst can read it before starting the game.
+
+~~~text
+orchard = value(seasons, scores("fruit", discount=patience))
+yield_per_year = value(seasons, average("fruit"))
+~~~
+
+The [orchard example](orchard.md) uses the same form for both objectives.
+The form can still be played on its own. In `describe --json` the
+`objective` field gives the stream and aggregation rule.
+
+* `scores("fruit", discount=d)` sums rewards from that stream with
+  weights `dᵗ`. Here `t` counts elapsed periods at the reward. A prefix
+  has a subtotal including credits in the current period. An infinite
+  play has a real value when this series converges. For example, a
+  uniform bound on the absolute rewards per period and `0 ≤ d < 1`
+  suffice if time advances indefinitely. Omitting `discount` sets it
+  to one.
+* `average("fruit")` divides rewards in completed periods by the
+  number of such periods, counting periods with zero harvest too.
+  `tick(3)` closes the current period and two further empty ones.
+  On an infinite play use the lower limit (liminf) of the averages
+  over the first `n` periods as `n` tends to infinity. This agrees
+  with the ordinary limit whenever the latter exists. A real value
+  requires unbounded time and a finite lower limit. On a finite
+  return close at least one period and every reward in the selected
+  stream with `tick`.
+
+Use `position.progress` on a referee for a game with a declared stream
+objective. It gives `periods` and `values` in player order. Before the
+first period closes, an average has `values=None`. Other entries have
+`progress=None`, including a product whose tables have separate clocks.
+The [private play record](records.md#record-a-play) distinguishes progress
+from a terminal result.
+
+~~~python
+from las.api import load, profile
+from las.runtime import run
+
+m = load("examples/games/orchard.las")
+game = m["yield_per_year"].game
+players = profile(game, {"North": m["every_year"]}, default=m["wait_for_six"])
+pos = run(game, players, steps=20)
+assert pos.progress.periods == 4 and pos.progress.values == (2, 0)
+~~~
+
+A bounded simulation can demonstrate a prefix. Deducing convergence,
+a limit or a best reply requires a separate argument. The interpreter
+does not decide whether every infinite play admits the specified value.
+A terminal `return scores(...)` or `return average(...)` inside a game
+applies only when that return is reached.
 
 ## Describe the legal moves
 
@@ -609,6 +666,13 @@ python3 -m las.cli law examples/library/market.las --strategy trust --player Buy
 python3 -m las.cli play examples/library/three_cards.las --player Second --strategy bluff --seed 7
 python3 -m las.cli efg examples/library/three_cards.las > three_cards.efg
 ~~~
+
+`--strategy name` selects the default policy. Without it the default is
+uniform play where available. Add `--policy Role=name` once per override
+on `simulate`, `play`, `evaluate`, `analyze` or `law`. In interactive
+play the human supplies their own decisions. The Python equivalent is
+`api.profile(game, {"Odd": m["react"]})`. Each policy still receives
+only that player's prompt, menu and view, together with their role.
 
 `evaluate` follows only the positive-probability branches of chance and
 the supplied policies. It computes exact expectations when this traversal
@@ -773,7 +837,8 @@ Amounts can use pure expressions over previously defined constants. Use `return 
 or `return net("asset")` for balance changes. Net utility requires non-player
 accounts in that asset to return to their opening balances.
 Use `return scores("points")` to add up each player's `reward` events
-on the named stream. An uncredited player gets zero. A game may record
+on the named stream. `return average("points")` uses the completed
+periods. An uncredited player gets zero. A game may record
 rewards and use a different terminal payoff rule, as the rally does.
 
 Statements include assignment, tuple unpacking, procedure calls, `if`,

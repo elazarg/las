@@ -48,6 +48,10 @@ parameter values, profile and seed. Each element of `runs` is a separate play.
 - `finished` distinguishes terminal plays from prefixes. A finished game
   has `utilities` by player. A completed unvalued form has `result`.
   A prefix has `next`, the pending event with no fabricated reply.
+  For a [declared stream objective](las.md#games-that-continue-forever),
+  a prefix also has `progress` with the objective, elapsed periods and
+  a subtotal or running average. Its `values` are null for an average
+  before any period has closed. There is no `utilities` field at a cutoff.
 
 Recording uses the actual distributions supplied during play. A policy
 is called once for each of its decisions. A strategic choice with a

@@ -46,7 +46,7 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
 - The replay includes unvalued forms. It skips the known invalid committee,
   the large [board experiment](../12/board.py), the large auction and
   the indefinite rally, the rational pie division and the allocation
-  predicate and the default 8×8 pursuit game. The earlier [compatibility test](../12/compatibility.py)
+  predicate, the default 8×8 pursuit game and the continuing orchard. The earlier [compatibility test](../12/compatibility.py)
   compares directly with the previous interpreter on 39 exports with
   3,359 histories and one expected rejection.
 - With the seed above the rally finishes twice and stops once at a tie.
@@ -107,6 +107,12 @@ exports. A pair of games has identical report and utility distributions
 separately, yet the two joint distributions have disjoint support.
 The [auction calculation](../../docs/records.md#measure-something-privately)
 checks the link between realized utilities and loss for every outcome.
+
+[Continuing play](../../tests/test_streams.py) checks two objectives
+against three pairs of policies over fourteen years at each of five
+discount factors. It tests unfinished periods, closed forms that do
+return, replay and role-specific policies. The [orchard proof](../../docs/orchard.md)
+is an argument for arbitrary horizons in the two-state model.
 
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence

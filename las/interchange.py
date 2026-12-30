@@ -133,6 +133,12 @@ def balances(items):
     return [{"asset": asset, "owner": p, "amount": data(n)} for (asset, p), n in sorted(items)]
 
 
+def objective(rule):
+    if isinstance(rule, values.Average):
+        return {"kind": "lower_average", "stream": rule.stream}
+    return {"kind": "sum", "stream": rule.stream, "discount": data(rule.discount)}
+
+
 def sample(game, profile=equally_likely, *, rng=None, steps=None):
     """One play or prefix. Policies are called just once per decision."""
     events = []
@@ -158,6 +164,11 @@ def _summary(game, end):
               "views": {p: data(h) for p, h in dict(state.views).items()}}
     if not finished:
         result["next"] = event(end)
+        if (progress := end.progress) is not None:
+            scores = None if progress.values is None else {
+                p: data(x) for p, x in zip(game.players, progress.values, strict=True)}
+            result["progress"] = {"objective": objective(game.objective),
+                                  "periods": data(progress.periods), "values": scores}
     elif end.utilities is None:
         result["result"] = data(end.outcome.result)
     else:

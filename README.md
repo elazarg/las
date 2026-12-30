@@ -94,6 +94,28 @@ board with two turns, both variants have 195 legal histories and the
 same capture odds under uniform play. The best payoff Runner can get
 against uniform Tracker changes from 1 to 5/9 when sight is removed.
 
+## What if there is no last turn?
+
+In [Orchard](examples/games/orchard.las) two neighbours choose each year
+whether to pick. If both wait, next year's harvest is larger. The game
+keeps going. Give one set of rules two objectives.
+
+~~~las
+orchard = value(seasons, scores("fruit", discount=patience))
+yield_per_year = value(seasons, average("fruit"))
+~~~
+
+~~~sh
+./bin/las simulate examples/games/orchard.las --game yield_per_year --strategy wait_for_six --steps 20
+./bin/las simulate examples/games/orchard.las --game yield_per_year --strategy wait_for_six --policy North=every_year --steps 20
+~~~
+
+After four years of waiting for ripe fruit, each has averaged **1½**
+per year. If North picks every year against the same South policy,
+North averages **2** and South gets **0**. The sample is unfinished.
+[The argument for all years](docs/orchard.md) uses a two-state model
+and a short inductive bound on every possible North response.
+
 ## How much can we establish without solving a game?
 
 In [Divide](examples/games/divide.las) a proposer can offer **any
@@ -245,5 +267,6 @@ audit. [Trial 12](trials/12/README.md) covers the earlier finite examples.
 Optional [Lean proofs](research/contracts) cover the arithmetic of
 funding, the strategy argument for finite tables and the
 [deviation criterion](research/contracts/README.md#which-deviations-survive-a-translation)
-illustrated by Odds and Evens. The parser,
+illustrated by Odds and Evens. A [fourth proof](research/contracts/Orchard.lean)
+covers the orchard best reply at every finite horizon. The parser,
 interpreter and translation to those tables are tested Python code.

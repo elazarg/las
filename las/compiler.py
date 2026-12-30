@@ -262,7 +262,7 @@ class Compiler:
             except TypeError as exc:
                 fail(at, f"{label} {exc}")
             effectful = label in EFFECTS
-            if effectful or label in {"request", "payoff", "scores", "net"}:
+            if effectful or label in {"request", "payoff", "scores", "average", "net"}:
                 args = named if label == "payoff" else bound.arguments
                 if label == "payoff" and node.args:
                     args = {"*roles": node.args[0], "*amounts": node.args[1], **named}

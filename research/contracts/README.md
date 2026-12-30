@@ -1,6 +1,6 @@
 # What do the tables prove?
 
-The language runs without Lean. These three developments use
+The language runs without Lean. These four developments use
 Lean 4.37.1 and its standard library. Run them from the LAS root with
 the toolchain installed.
 
@@ -8,8 +8,10 @@ the toolchain installed.
 lean +leanprover/lean4:v4.37.1 research/contracts/Funding.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Contracts.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Deviations.lean
+lean +leanprover/lean4:v4.37.1 research/contracts/Orchard.lean
 python3 -m research.contracts.replay
 python3 -m research.contracts.odds
+python3 -m research.contracts.orchard
 ~~~
 
 ## Which deviations survive a translation?
@@ -45,6 +47,28 @@ different response for each bit. The replay checks the equilibria and
 the gain against the resulting tables and reports theorem dependencies.
 The translated law concerns the two answers and awards. The observations
 themselves change.
+
+## What can we say without a last year?
+
+[Orchard.lean](Orchard.lean) proves a best reply for every finite
+horizon in [a continuing game](../../docs/orchard.md). South picks
+only ripe fruit. North can use any action list. The bound attaches a
+bonus of one to the ripe state. One year of harvest plus the discounted
+next bonus never exceeds two plus the current bonus.
+
+- `best_reply` shows that picking every year attains the bound for all
+  rational discount factors from zero to one and all lengths.
+- `first_year` bounds the shortfall from waiting at the first decision
+  by at least two minus the discount factor.
+- `two_years` gives the total harvests for every number of two-year
+  cycles under mutual waiting and a unilateral change.
+
+[orchard.py](orchard.py) checks the two possible ripeness signals and
+four action pairs against the executable form and both valuations.
+Lean verifies the observed table against its transition function and
+instantiates the theorems. Identifying the flag as sufficient state for
+all future iterations and the real limit argument are separate steps
+in the [worked example](../../docs/orchard.md#what-is-checked).
 
 ## A continuation can spend money
 

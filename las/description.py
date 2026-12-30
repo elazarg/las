@@ -1,7 +1,7 @@
 """Static information for designers and tools. No entry procedure is run."""
 
 from . import interchange, spaces
-from .api import Product
+from .api import Product, StreamValue
 from .values import require
 
 
@@ -57,7 +57,10 @@ def describe(table):
         return {"kind": "together", "players": sorted(players), "funds": funds, "parameters": params,
                 "tables": components}
     roots = [table.function]
-    if table.valuation is not None:
+    objective = None
+    if isinstance(table.valuation, StreamValue):
+        objective = interchange.objective(table.valuation.objective)
+    elif table.valuation is not None:
         roots.append(table.valuation)
     return {
         "kind": "form" if table.form else "game",
@@ -65,6 +68,7 @@ def describe(table):
         "parameters": params,
         "funds": interchange.balances(table.funds.items()),
         "entry": table.function.site,
+        "objective": objective,
         "valuation": table.valuation.site if table.valuation else None,
         "procedures": list(_procedures(roots)),
     }
@@ -81,6 +85,10 @@ def lines(name, detail):
         yield f"  param {key} = {interchange.read(param['value'])}"
     for entry in detail["funds"]:
         yield f"  {entry['asset']}  {entry['owner']} = {interchange.read(entry['amount'])}"
+    if rule := detail.get("objective"):
+        expr = (f"average({rule['stream']!r})" if rule["kind"] == "lower_average" else
+                f"scores({rule['stream']!r}, discount={interchange.read(rule['discount'])})")
+        yield f"  {detail['valuation']}  {expr}"
     for procedure in detail.get("procedures", ()):
         if procedure["source"] != detail["entry"]:
             label = "valuation" if procedure["source"] == detail["valuation"] else "def"

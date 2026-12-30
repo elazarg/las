@@ -13,7 +13,7 @@ from .contracts import contract, funding, relink
 from .effects import Report, Tick
 from .kernel import InvalidGame, Reward, Round, Show, Transfer, equally_likely
 from .play import interactive
-from .values import require
+from .values import Scores, require
 
 
 def describe(symbols, name, table, as_json):
@@ -85,6 +85,11 @@ def simulate(table, strategy, label, args):
                    else audit.View((play.outcome.result,))] += 1
         else:
             stopped += 1
+            if (args.runs == 1 or args.trace) and (progress := play.progress) is not None:
+                values = ("no completed period" if progress.values is None else "    ".join(
+                    f"{p} {v}" for p, v in zip(game.players, progress.values, strict=True)))
+                kind = ("subtotal" if isinstance(game.objective, Scores) else "average")
+                print(f"  Prefix {kind}    periods {progress.periods}    {values}")
         if args.report is not None:
             done = isinstance(play, runtime.Result)
             state = play.outcome if done else play.state
@@ -212,7 +217,7 @@ def analyze(table, strategy, label, at):
 def _strategy(symbols, name):
     strategy = symbols.get(name)
     if not isinstance(strategy, api.Strategy):
-        raise InvalidGame(f"expected a @strategy named {name!r}")
+        raise InvalidGame(f"expected a strategy named {name!r}")
     return strategy
 
 
@@ -283,6 +288,17 @@ def _dispatch(args):
         if getattr(args, "strategy", None) is not None:
             label = args.strategy
             strategy = _strategy(symbols, label)
+        if getattr(args, "policy", None):
+            policies = {}
+            for entry in args.policy:
+                actor, eq, policy = entry.partition("=")
+                require(eq and actor and policy, "expected --policy Role=strategy")
+                require(actor not in policies, f"duplicate policy for {actor}")
+                require(args.command != "play" or actor != args.player,
+                        "a human player supplies their own moves")
+                policies[actor] = _strategy(symbols, policy)
+                label += f", {actor}={policy}"
+            strategy = api.profile(table.game, policies, default=strategy)
         if args.command == "play":
             return interactive(table.game, args.player, args.seed, strategy, verify=args.checked)
         if args.command == "describe":
@@ -351,6 +367,8 @@ def main(argv=None):
             cmd.add_argument("--player", help="show the distribution of this player's views")
         if action in ("analyze", "play", "law", "simulate", "evaluate"):
             cmd.add_argument("--strategy", help="a named strategy in this module")
+            cmd.add_argument("--policy", action="append", default=[], metavar="ROLE=STRATEGY",
+                             help="set the policy of a single player, repeatable")
         if action == "analyze":
             cmd.add_argument("--at", help="conditional values at this prompt")
         if action == "evaluate":

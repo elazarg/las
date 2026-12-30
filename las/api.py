@@ -12,12 +12,12 @@ from . import limits
 from .compiler import Compiler, RESERVED, arguments, expect, keywords, named_call, site
 from .effects import SourceError, fail
 from .handles import managed
-from .kernel import Game, InvalidGame
+from .kernel import Game, InvalidGame, equally_likely
 from .machine import Function
 from .ownership import Ownership
 from .syntax import parse
 from .tables import Tables
-from .values import Scores, allocations, description, integer, law, public, reduced
+from .values import Average, Scores, allocations, description, integer, law, mix, public, reduced
 from .vocabulary import Net, Payoff
 
 
@@ -36,8 +36,43 @@ class Strategy:
                               f"after {view!r}: {exc}") from exc
 
 
+def profile(game, policies, *, default=equally_likely):
+    """Give named players different policies without passing anyone a joint view."""
+    assigned = dict(policies)
+    for actor, policy in assigned.items():
+        if actor not in game.players or not callable(policy):
+            raise InvalidGame(f"expected a player and policy, got {actor!r}")
+    if not callable(default):
+        raise InvalidGame("expected a default policy")
+    if not assigned:
+        return default
+
+    def play(player, prompt, menu, view):
+        choose = assigned.get(player, default)
+        if choose is equally_likely:
+            return law(mix(menu), menu)
+        return choose(player, prompt, menu, view)
+
+    return play
+
+
 class FormGame(Game):
     """A public referee result without preferences. No artificial zero scores."""
+
+
+@dataclass(frozen=True)
+class StreamGame(Game):
+    """The objective is available from the beginning, even on an infinite play."""
+    objective: Scores | Average
+
+
+@dataclass(frozen=True)
+class StreamValue:
+    site: str
+    objective: Scores | Average
+
+    def value(self, result):
+        return self.objective
 
 
 @dataclass(frozen=True)
@@ -65,7 +100,7 @@ class Table:
     function: Function
     funds: dict
     form: bool = False
-    valuation: Function | None = None
+    valuation: Function | StreamValue | None = None
     parameters: tuple[Parameter, ...] = ()
     roster: tuple[str, ...] = ()
 
@@ -83,9 +118,9 @@ class Table:
             value = outcome.result
             if self.valuation is not None:
                 value = self.valuation.value(public(value))
-            if not isinstance(value, (Payoff, Net, Scores)):
+            if not isinstance(value, (Payoff, Net, Scores, Average)):
                 fail((self.valuation or self.function).site,
-                     "return payoff(...), net(asset) or scores(stream)")
+                     "return payoff(...), net(asset), scores(stream) or average(stream)")
             try:
                 return value.evaluate(players, self.funds, outcome)
             except InvalidGame as exc:
@@ -98,6 +133,8 @@ class Table:
                 fail((self.valuation or self.function).site, message)
 
         program = self.function.run(*self.function.params)
+        if isinstance(self.valuation, StreamValue):
+            return managed(StreamGame(players, self.funds, program, utility, self.valuation.objective))
         if self.function.only_choices and not self.form:
             return ChoiceGame(players, self.funds, program, utility, self.function)
         kind = FormGame if self.form else Game
@@ -140,9 +177,9 @@ def _literal(node, kind):
     return node.value
 
 
-def _constant(expr, symbols):
+def _constant(expr, symbols, convert=description):
     try:
-        return description(Compiler(symbols).expression(expr, set())({}))
+        return convert(Compiler(symbols).expression(expr, set())({}))
     except SourceError:
         raise
     except (InvalidGame, ZeroDivisionError) as exc:
@@ -169,10 +206,16 @@ def _product(node, symbols):
 
 def _valued(node, symbols, ownership):
     expect(len(node.args) == 2 and not node.keywords
-           and all(isinstance(x, ast.Name) for x in node.args), node,
+           and isinstance(node.args[0], ast.Name), node,
            "expected value(form, valuation)")
-    form, fn = (symbols.get(x.id) for x in node.args)
+    form = symbols.get(node.args[0].id)
     expect(isinstance(form, Table) and form.form, node, "expected a game form")
+    rule = node.args[1]
+    if isinstance(rule, ast.Call) and named_call(rule) in ("scores", "average"):
+        objective = _constant(rule, symbols, lambda x: x)
+        return replace(form, form=False, valuation=StreamValue(site(rule), objective))
+    expect(isinstance(rule, ast.Name), rule, "expected a valuation, scores(stream) or average(stream)")
+    fn = symbols.get(rule.id)
     expect(isinstance(fn, Function) and fn.pure and len(fn.params) == 1, node,
            "expected a pure valuation of one result")
     ownership.root(fn, node)

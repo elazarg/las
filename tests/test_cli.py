@@ -133,6 +133,30 @@ class Commands(Case):
         self.assertIn("1    (True, True)", self.run_cli("simulate", LIB / "two_bits.las",
                                                       "--strategy", "heads"))
 
+    def test_continuing_objective_and_role_policies(self):
+        game = GAMES / "orchard.las"
+        default = ("--strategy", "wait_for_six")
+        average = ("--game", "yield_per_year")
+        pick = ("--policy", "North=every_year")
+        sample = ("simulate", game, *default, "--steps", 20)
+        self.assertIn("average('fruit')", self.run_cli("describe", game, *average))
+        self.assertIn("North 10/9", self.run_cli(*sample))
+        self.assertIn("North 3/2", self.run_cli(*sample, *average))
+        result = self.run_cli(*sample, *average, *pick)
+        self.assertIn("North 2    South 0", result)
+        self.assertIn("1 unfinished", result)
+        payload = json.loads(self.run_cli(*sample, *average, *pick, "--json"))
+        self.assertEqual(payload["runs"][0]["progress"]["values"], {"North": 2, "South": 0})
+        self.assertNotIn("utilities", payload["runs"][0])
+        for args, explanation in [(pick * 2, "duplicate"), (("--policy", "North"), "Role=strategy"),
+                                  (("--policy", "West=every_year"), "player")]:
+            self.assertIn(explanation, self.run_cli(*sample, *args, bad=True))
+        self.assertIn("human", self.run_cli("play", game, "--player", "North", *pick, bad=True))
+        posted = (GAMES / "odds.las", "--game", "posted", "--policy", "Odd=react")
+        self.assertIn("Odd    baseline 126", self.run_cli("analyze", *posted))
+        self.assertIn("Odd 126", self.run_cli("evaluate", *posted))
+        self.assertIn("1    74  126", self.run_cli("law", *posted))
+
     def test_play_intervals_and_checked_play(self):
         args = ("play", GAMES / "auction.las", "--player", "A", "--seed", 7,
                 "--strategy", "truthful")
@@ -181,7 +205,7 @@ class Commands(Case):
             (("efg",OLD/"committee.las"),"non-player accounts"),
             (("efg",LIB/"two_bits.las"),"valuation"),
             (("analyze",LIB/"two_bits.las"),"valuation"),
-            (("analyze",LIB/"market.las","--strategy","quality"),"@strategy"),
+            (("analyze",LIB/"market.las","--strategy","quality"),"expected a strategy named 'quality'"),
             (("check",LIB/"sale.las"),"game named"),
             (("play",LIB/"market.las","--player","P"),"choose a player"),
             (("views",LIB/"market.las","--player","P"),"choose a player"),

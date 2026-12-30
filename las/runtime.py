@@ -9,11 +9,11 @@ from math import lcm
 from random import Random
 
 from . import spaces
-from .api import FormGame
+from .api import FormGame, StreamGame
 from .effects import Report, Tick
 from .kernel import (Domain, Done, Draw, Game, Outcome, Position, Reward, Round, Step,
                      _choices, _effect_scope, _initial, _outcome, equally_likely)
-from .values import accepts, action, checked, name, number, public, record, require
+from .values import Average, accepts, action, checked, name, number, public, record, require
 
 
 def depth_first(visit, *root):
@@ -97,6 +97,13 @@ class Result:
     utilities: tuple | None
 
 
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """An exact subtotal or completed-period average. It has no terminal status."""
+    periods: int
+    values: tuple | None
+
+
 def conclude(game, node, state):
     if isinstance(game, FormGame):
         return Result(Outcome(public(node.value), tuple(sorted(state.balances.items())),
@@ -136,6 +143,19 @@ class Referee:
     @property
     def source(self):
         return getattr(self._node, "site", "") or None
+
+    @property
+    def progress(self):
+        """Evaluate a declared stream objective on this prefix without advancing."""
+        if not isinstance(self.game, StreamGame):
+            return None
+        game = self.game
+        rule = game.objective
+        if isinstance(rule, Average):
+            result = rule.mean(game.players, self.state)
+        else:
+            result = rule.evaluate(game.players, game.funds, self.state)
+        return Progress(elapsed(self.state), result)
 
     @property
     def decisions(self):
