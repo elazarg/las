@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Rational
-from operator import add, floordiv, ge, gt, le, lt, mod, mul, sub
+from operator import floordiv, ge, gt, le, lt, mod, mul, sub
 import ast
 
 from . import limits, spaces
@@ -76,7 +76,7 @@ def public(x):
 
 def description(x):
     """A constant may also describe moves. A descriptor is never wire data."""
-    if isinstance(x, (spaces.Scalar, spaces.Restricted, spaces.Vector)):
+    if isinstance(x, (spaces.Scalar, spaces.Restricted, spaces.Vector, spaces.Subsets)):
         return x
     return public(x)
 
@@ -96,8 +96,8 @@ def key(value):
         return (Submission, key(value.value))
     if type(value) is spaces.Patched:
         return (spaces.Patched, value.base, key(value.edits))
-    if type(value) is spaces.Vector:
-        return (spaces.Vector, value.length, key(value.entries))
+    if type(value) in (spaces.Vector, spaces.Subsets):
+        return (type(value), value.length, key(value.entries))
     if type(value) is spaces.Optional:
         return (spaces.Optional, key(value.values))
     if type(value) is spaces.Joint:
@@ -138,13 +138,40 @@ def field(value, attr):
     raise InvalidGame(f"no field {attr!r} in record")
 
 
+def length(seq):
+    return len(seq) if type(seq) is str else spaces.size(items(seq))
+
+
 def index(seq, i):
     if type(seq) is Resolution:
         require(name(i) in seq, f"unknown participant {i!r}")
     else:
         i = integer(i)
-        require(0 <= i < spaces.size(items(seq)), "index out of range")
+        require(0 <= i < length(seq), "index out of range")
     return seq[i]
+
+
+def index_of(seq, value):
+    """First matching position in ordinary data, preserving LAS equality."""
+    if type(seq) is tuple:
+        expected = key(value)
+        for i, entry in enumerate(seq):
+            if key(entry) == expected:
+                return i
+    elif type(seq) in (range, spaces.Patched):
+        base = seq if type(seq) is range else seq.base
+        edits = () if type(seq) is range else seq.edits
+        value = reduced(value)
+        if type(value) is int and value in base:
+            i = value - base.start
+            if all(j != i for j, _ in edits):
+                return next((j for j, x in edits if j < i and same(value, x)), i)
+        for j, x in edits:
+            if same(value, x):
+                return j
+    else:
+        raise InvalidGame("index_of expects a data sequence")
+    raise spaces.IllegalAction("value is absent from the sequence")
 
 
 def updated(seq, i, x):
@@ -175,7 +202,7 @@ def menu(values):
     if spaces.compact(values):
         kind = (int if type(values) is range else
                 Submission if isinstance(values, spaces.Optional) else
-                tuple if isinstance(values, (spaces.Joint, spaces.Vector)) else object)
+                tuple if isinstance(values, (spaces.Joint, spaces.Vector, spaces.Subsets)) else object)
         return spaces.DescribedDomain(kind, values)
     for v in items(values):
         public(v.value if type(v) is Submission else v)
@@ -322,6 +349,15 @@ def vector(n, values):
     return spaces.Vector(n, entries) if n else ((),)
 
 
+def subsets(n, values):
+    n = integer(n)
+    require(type(values) in (tuple, range, spaces.Patched), "subsets expects a data sequence")
+    require(0 <= n <= spaces.size(values), "invalid subset size")
+    if values:
+        menu(public(values))
+    return spaces.Subsets(n, values)
+
+
 def restricted(values, rule, *args):
     return spaces.Restricted(menu(description(values)).values, rule, public(args))
 
@@ -448,20 +484,29 @@ def divide(a, b):
     return Fraction(a, b)
 
 
+def plus(a, b):
+    if type(a) is str and type(b) is str:
+        return a + b
+    if type(a) in (tuple, range, spaces.Patched) and type(b) in (tuple, range, spaces.Patched):
+        return spaces.concatenate(a, b)
+    return reduced(number(a) + number(b))
+
+
 def contains(a, b):
     if spaces.compact(b):
         return accepts(b, a)
     return any(same(a, v) for v in items(b))
 
 
-ARITH = {ast.Add: add, ast.Sub: sub, ast.Mult: mul, ast.Div: divide,
+ARITH = {ast.Add: plus, ast.Sub: sub, ast.Mult: mul, ast.Div: divide,
          ast.FloorDiv: floordiv, ast.Mod: mod}
 ORDER = {ast.Lt: lt, ast.LtE: le, ast.Gt: gt, ast.GtE: ge}
 PURE = {
     "upto": upto, "range": indices, "integers": integers,
     "rationals": rationals, "strings": lambda: spaces.Scalar("strings"), "vector": vector,
+    "subsets": subsets, "index_of": index_of,
     "abs": lambda x: abs(number(x)), "roles": roles,
-    "len": lambda xs: spaces.size(items(xs)), "sum": total,
+    "len": length, "sum": total,
     "min": lambda xs: extrema(min, xs), "max": lambda xs: extrema(max, xs),
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),
     "updated": updated, "record": record, "last": last, "mix": mix,

@@ -60,8 +60,9 @@ def menu(xs):
     info = {"size": data(spaces.cardinality(xs))}
     if isinstance(xs, spaces.Scalar):
         return info | {"kind": xs.kind, "low": data(xs.low), "high": data(xs.high)}
-    if isinstance(xs, spaces.Vector):
-        return info | {"kind": "vector", "length": data(xs.length), "entries": menu(xs.entries)}
+    if isinstance(xs, (spaces.Vector, spaces.Subsets)):
+        kind = "vector" if isinstance(xs, spaces.Vector) else "subsets"
+        return info | {"kind": kind, "length": data(xs.length), "entries": menu(xs.entries)}
     if isinstance(xs, spaces.Restricted):
         return info | {"kind": "where", "base": menu(xs.base), "predicate": xs.rule.name,
                        "parameters": data(xs.args)}

@@ -190,8 +190,9 @@ views, use [`evaluate --deviation`](arguments.md#3-what-can-a-single-deviation-e
 
 `las.interchange.data` and `read` encode and decode individual values.
 A menu supplies `kind` and `size`. Size is null when the author supplied
-no listing. A `finite` menu has `values`. A `vector` includes its length
-and component space. A `where` menu identifies its base, predicate and
+no listing. A `finite` menu has `values`. A `vector` and a `subsets` menu
+each carry `length` and a source menu `entries`. A subset answer uses
+distinct entries in source order. A `where` menu identifies its base, predicate and
 parameters. Other descriptions include integer and rational bounds,
 strings, optional submissions and table fields. A law supplies exact
 `probabilities` as value and probability pairs, a `uniform` menu, or a

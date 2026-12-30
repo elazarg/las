@@ -135,22 +135,35 @@ class Compiler:
             parts = tuple(map(read, node.elts))
             return lambda env: spaces.pack(tuple(f(env) for f in parts))
         if isinstance(node, ast.ListComp):
-            expect(len(node.generators) == 1 and not node.generators[0].is_async, node,
-                   "expected one finite generator")
-            gen = node.generators[0]
-            values, put = read(gen.iter), setter(gen.target)
-            local = scope.union(pattern(gen.target))
-            tests = tuple(self.expression(cond, local) for cond in gen.ifs)
+            generators = []
+            local = scope
+            for gen in node.generators:
+                expect(not gen.is_async, node, "expected a finite generator")
+                values = self.expression(gen.iter, local)
+                local = local.union(pattern(gen.target))
+                tests = tuple(self.expression(cond, local) for cond in gen.ifs)
+                generators.append((values, setter(gen.target), tests))
             result = self.expression(node.elt, local)
             at = site(node)
 
             def build(env):
-                child, out = env.copy(), []
-                for n, val in enumerate(v.items(values(env)), 1):
-                    limits.iteration(n, at)
-                    put(child, val)
-                    if all(v.boolean(test(child)) for test in tests):
-                        out.append(result(child))
+                out, iterations = [], 0
+
+                def visit(i, parent):
+                    nonlocal iterations
+                    values, put, tests = generators[i]
+                    child = parent.copy()
+                    for val in v.items(values(parent)):
+                        iterations += 1
+                        limits.iteration(iterations, at)
+                        put(child, val)
+                        if all(v.boolean(test(child)) for test in tests):
+                            if i + 1 == len(generators):
+                                out.append(result(child))
+                            else:
+                                visit(i + 1, child)
+
+                visit(0, env)
                 return spaces.pack(tuple(out))
 
             return build
@@ -177,6 +190,8 @@ class Compiler:
             op = v.ARITH[type(node.op)]
             numeric = v.integer if isinstance(node.op, (ast.FloorDiv, ast.Mod)) else v.number
             a, b = read(node.left), read(node.right)
+            if isinstance(node.op, ast.Add):
+                return lambda env: op(a(env), b(env))
             return lambda env: v.reduced(op(numeric(a(env)), numeric(b(env))))
         if isinstance(node, ast.Compare):
             first = read(node.left)

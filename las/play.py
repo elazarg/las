@@ -9,7 +9,7 @@ from . import render, spaces
 from .kernel import equally_likely
 from .protocols import QUIT, Submission
 from .runtime import Decision, Referee, begin
-from .values import action, checked, require
+from .values import action, checked, index_of, require
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +100,17 @@ def _read_action(menu):
             print(f"  Entry {i+1} of {menu.length}")
             entries.append(_read_action(menu.entries))
         return tuple(entries)
+    if isinstance(menu, spaces.Subsets):
+        if menu.size == 1:
+            return menu[0]
+        selected = set()
+        while len(selected) < menu.length:
+            print(f"  Select {menu.length - len(selected)} more distinct entries")
+            i = index_of(menu.entries, _read_action(menu.entries))
+            if i in selected:
+                print("Already selected. Try again.")
+            selected.add(i)
+        return tuple(menu.entries[i] for i in sorted(selected))
     if isinstance(menu, spaces.Joint):
         fields = []
         for table, label, values in menu.fields:
@@ -131,11 +142,13 @@ def _read_action(menu):
 
     count = spaces.size(menu)
     page, width = 0, 20
+    names = type(menu) is tuple and type(menu[0]) is str
     while True:
         for i in range(page, min(count, page + width)):
             print(f"  {i+1}. {render.value(menu[i])}")
-        prompt = f"Choice [1..{count}, n/p for pages]: " if count > width else "Choice: "
-        text = input(prompt).strip()
+        options = f"1..{count}" + (" or exact name" if names else "")
+        pages = ", n/p for pages" if count > width else ""
+        text = input(f"Choice [{options}{pages}]: ").strip()
         if text == "n" and page + width < count:
             page += width
         elif text == "p" and page:
@@ -143,8 +156,10 @@ def _read_action(menu):
         elif (text.isascii() and text.isdecimal() and len(text) <= len(str(count))
               and 1 <= int(text) <= count):
             return menu[int(text)-1]
+        elif names and text in menu:
+            return text
         else:
-            print("Enter a listed number.")
+            print("Enter a listed number or name." if names else "Enter a listed number.")
 
 
 def interactive(game, player, seed=None, opponents=equally_likely, *, verify=False):

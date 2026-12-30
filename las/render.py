@@ -39,6 +39,8 @@ def menu(xs):
         return f"integers({bounds.start}, {bounds.stop-1})"
     if isinstance(xs, spaces.Vector):
         return f"vector({xs.length}, {menu(xs.entries)})"
+    if isinstance(xs, spaces.Subsets):
+        return f"subsets({xs.length}, {menu(xs.entries)})"
     if isinstance(xs, spaces.Restricted):
         params = "".join(f", {value(x)}" for x in xs.args)
         return f"where({menu(xs.base)}, {xs.rule.name}{params})"

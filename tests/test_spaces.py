@@ -12,6 +12,25 @@ CAP = 10 ** 30
 
 
 class Intervals(Case):
+    def test_join_appends_prepends_and_merges_sparse_intervals(self):
+        game = self.game(f"""
+            n = {CAP}
+            xs = range(n) + (n,)
+            assert xs == upto(n)
+            assert (-1,) + xs == integers(-1, n)
+            left = updated(xs, 2, -7)
+            right = updated(integers(n + 1, 2 * n), 3, -8)
+            joined = ("start",) + left + right + ("end",)
+            assert len(joined) == 2 * n + 3
+            assert index_of(joined, -7) == 3 and index_of(joined, -8) == n + 5
+            assert joined[0] == "start" and joined[2 * n + 2] == "end"
+            assert joined[n] == n - 1 and joined[n + 1] == n
+            assert joined[n + 2] == n + 1
+            return payoff(A=0, B=0)
+        """)
+        self.assertEqual(runtime.run(game).utilities, (0, 0))
+        self.reject(f'x = range({CAP}) + range({CAP})', "materialized tuple")
+
     def test_weighted_interval_sampling_and_sparse_rational_correction(self):
         game = self.game(f"""
             cap = {CAP}

@@ -8,7 +8,8 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import lcm, prod
+from math import comb, lcm, prod
+from sys import maxsize
 
 from . import limits
 from .kernel import Domain, Draw, InvalidGame
@@ -152,6 +153,38 @@ class Patched(Indexed):
         return action((x for _, x in self.edits), value, prompt)
 
 
+def concatenate(left, right):
+    """Join data, retaining a shared interval and sparse edits when possible."""
+    if not left or not right:
+        return left or right
+    width = size(left)
+    n = width + size(right)
+    if type(left) is not tuple or type(right) is not tuple:
+        # A short prefix/suffix only contributes its own exceptions. Two
+        # aligned intervals agree on the origin even if either has edits.
+        parts = ((0, left), (width, right))
+        starts = {(xs.base if type(xs) is Patched else xs).start - offset
+                  for offset, xs in parts if type(xs) is not tuple}
+        if len(starts) == 1:
+            start, = starts
+            edits = []
+            for offset, xs in parts:
+                if type(xs) is range:
+                    continue
+                entries = xs.edits if type(xs) is Patched else enumerate(xs)
+                edits.extend((offset + i, x) for i, x in entries
+                             if type(x) is not int or x != start + offset + i)
+            base = range(start, start + n)
+            if not edits:
+                return base
+            if 2 * len(edits) < n:
+                return Patched(base, tuple(edits))
+    limits.iteration(n, "concatenation")
+    if n > maxsize:
+        raise InvalidGame("this concatenation cannot fit in a materialized tuple")
+    return pack(tuple(left) + tuple(right))
+
+
 class DescribedDomain(Domain):
     """Legality is checked by the description without walking the menu."""
 
@@ -228,6 +261,76 @@ class Vector(Indexed):
         if type(value) is not tuple or len(value) != self.length:
             raise IllegalAction(f"expected {self.length} entries for {prompt!r}")
         return tuple(action(self.entries, x, prompt) for x in value)
+
+
+@dataclass(frozen=True, slots=True)
+class Subsets(Indexed):
+    """Choose distinct entries in source order. Each subset has one ticket."""
+    length: int
+    entries: object
+
+    def __repr__(self):
+        return f"subsets({self.length}, {self.entries!r})"
+
+    @property
+    def size(self):
+        return comb(size(self.entries), self.length)
+
+    def at(self, i):
+        # Of C(n-start, k) suffixes, C(n-j, k) start at j or later.
+        # Skip whole blocks of combinations, even on a very long interval.
+        n, start = size(self.entries), 0
+        if n == self.length:
+            return self.entries
+        result = []
+        for k in range(self.length, 0, -1):
+            target = comb(n - start, k) - i
+            lo, hi = start, n - k + 1
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if comb(n - mid, k) >= target:
+                    lo = mid
+                else:
+                    hi = mid
+            i = comb(n - lo, k) - target
+            result.append(self.entries[lo])
+            start = lo + 1
+        return tuple(result)
+
+    def _whole(self, value, prompt):
+        from .values import same
+        if self.length != size(self.entries):
+            return False
+        if not same(self.entries, value):
+            raise IllegalAction(f"expected the complete sequence for {prompt!r}")
+        return True
+
+    def _positions(self, value, prompt):
+        from .values import index_of
+        if (type(value) not in (tuple, range, Patched)
+                or (type(value) is range and value.step != 1) or size(value) != self.length):
+            raise IllegalAction(f"expected {self.length} entries for {prompt!r}")
+        indices = tuple(index_of(self.entries, x) for x in value)
+        if any(i >= j for i, j in zip(indices, indices[1:])):
+            raise IllegalAction(f"expected distinct entries in source order for {prompt!r}")
+        return indices
+
+    def match(self, value, action, prompt):
+        if self._whole(value, prompt):
+            return self.entries
+        return tuple(self.entries[i] for i in self._positions(value, prompt))
+
+    def index(self, value, start=0, stop=None):
+        """Inverse of at, also used by weighted policies."""
+        n, first, ticket = size(self.entries), 0, 0
+        positions = () if self._whole(value, "subset") else self._positions(value, "subset")
+        for offset, i in enumerate(positions):
+            k = self.length - offset
+            ticket += comb(n - first, k) - comb(n - i, k)
+            first = i + 1
+        if ticket not in range(*slice(start, stop).indices(self.size)):
+            raise ValueError(value)
+        return ticket
 
 
 @dataclass(frozen=True, slots=True)

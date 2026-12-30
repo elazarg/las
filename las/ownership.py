@@ -106,12 +106,13 @@ class _Body:
         if isinstance(node, ast.Tuple):
             return _pack(self.move(e, env) for e in node.elts)
         if isinstance(node, ast.ListComp):
-            gen = node.generators[0]
-            self.plain(gen.iter, env)
             local = env.copy()
-            _assign(gen.target, None, local)
-            for part in (*gen.ifs, node.elt):
-                self.plain(part, local)
+            for gen in node.generators:
+                self.plain(gen.iter, local)
+                _assign(gen.target, None, local)
+                for cond in gen.ifs:
+                    self.plain(cond, local)
+            self.plain(node.elt, local)
             expect(_live(local) == _live(env), node, "cannot move an owner in a comprehension")
             return None
         if isinstance(node, ast.Call):

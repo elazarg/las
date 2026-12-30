@@ -1,12 +1,51 @@
 from fractions import Fraction as F
 
-from las import api, audit
+from las import api, audit, limits
 from las.kernel import InvalidGame
 from las.values import record
 from .support import Case, LIB
 
 
 class Source(Case):
+    def test_ordered_products_and_dependent_generators(self):
+        game = self.game("""
+            suits = ("C", "D")
+            cards = [r + s for s in suits for r in ("K", "A")]
+            assert cards == ("KC", "AC", "KD", "AD")
+            assert len(cards[0]) == 2 and cards[1][1] == "C"
+            pairs = [(i, j) for i in range(5) if i > 1 for j in range(i) if i + j == 4]
+            assert pairs == ((3, 1), (4, 0))
+            nested = [x for x in (1, 2) for x in (x, x + 1)]
+            assert nested == (1, 2, 2, 3)
+            assert [a + b for a in (0, 1) for b, c in ((1, 2), (3, 4)) if c == 2] == (1, 2)
+            assert [x for a in () for x in range(1 / 0)] == ()
+            assert cards + () == cards and ("2C",) + cards == ("2C", "KC", "AC", "KD", "AD")
+            assert range(2000) + integers(2000, 3999) == range(4000)
+            return payoff(A=0, B=0)
+        """)
+        self.assertEqual(audit.check(game).histories, 1)
+        self.reject('x = [b for a in (1,) for b in (a,)]\ny = b', 'unbound')
+        self.reject('x = [b for a in (b,) for b in (1,)]', 'unbound')
+        self.reject('x = [b for a in (A,) for b in choose(a, "x", (1,))]', 'own statement')
+        self.reject('x = "AS"[-1]', 'out of range')
+        self.reject('x = "A" + 1', 'exact number')
+        self.reject('x = (1,) + True', 'exact number')
+
+    def test_search_budget_covers_all_generators_and_linear_inputs(self):
+        game = self.game("""
+            bound = draw("bound", (3,))
+            xs = [x for x in range(bound) for y in range(3) if False]
+            return payoff(A=len(xs), B=0)
+        """)
+        with limits.search(iterations=10), self.assertRaises(limits.Inconclusive):
+            audit.check(game)
+        self.reject("""
+            t = commit((request(A, "x", (1, 2)),), (A, B))
+            xs = [x for i in range(2) for x in (t,)]
+            cancel(t)
+            return payoff(A=0, B=0)
+        """, "ordinary data")
+
     def test_pure_calls_records_comprehensions_and_weights(self):
         game = self.game("""
             x = draw("state", (False, True), weights=(1 / 4, 3 / 4), to=A)
@@ -113,7 +152,7 @@ class Source(Case):
             ('x = __import__("sys")', 'unknown procedure'),
             ('x = (lambda x: x)(1)', 'named call'),
             ('x = [n for n in range(2) if choose(A, "p", (True,))]', 'own statement'),
-            ('x = [0 for p in (A, B) for n in range(2)]', 'one finite generator'),
+            ('x = [p async for p in (A, B)]', 'finite generator'),
             ('x = []', 'unsupported expression'),
             ('x = [i for i in range(3)]\nreturn payoff(A=i,B=0)', 'unbound'),
             ('while True:\n    break', 'unsupported statement'),
