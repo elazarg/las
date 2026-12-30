@@ -6,7 +6,7 @@ a role, simulate a match or hand a position to an analyzer. No solver
 needs to finish before a game can start.
 
 [Start here](docs/las.md) · [Five arguments](docs/arguments.md) · [Games](examples/games) ·
-[Library](examples/library) · [Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
+[Library](examples/library) · [LaTeX figures](research/paper) · [Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
 
 ## What did Odd learn?
 

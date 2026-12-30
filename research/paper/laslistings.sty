@@ -1,0 +1,37 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{laslistings}[LAS game listings and examples]
+\RequirePackage{listings}
+\RequirePackage{xcolor}
+\RequirePackage{booktabs}
+\definecolor{LASInk}{HTML}{182638}
+\definecolor{LASRule}{HTML}{203D77}
+\definecolor{LASMove}{HTML}{00605C}
+\definecolor{LASValue}{HTML}{8C3D22}
+\definecolor{LASNote}{HTML}{535D69}
+\lstdefinelanguage{LAS}{
+  sensitive=true,
+  alsoletter={_},
+  morekeywords={game,form,strategy,def,param,from,import,as,return,assert,
+    if,elif,else,for,while,in,and,or,not,True,False,None},
+  morekeywords=[2]{choose,draw,request,collect,show,simultaneous,lockstep,
+    schedule,together,commit,open_in,cancel,grant,delegate,exercise},
+  morekeywords=[3]{fund,pay,reward,scores,average,net,payoff,value,tick,report},
+  morekeywords=[4]{knows,possible,to,weights,discount},
+  morecomment=[l]{\#},
+  morestring=[b]",
+  morestring=[b]'
+}
+\lstdefinestyle{LAS}{
+  language=LAS,
+  basicstyle=\footnotesize\ttfamily\color{LASInk},
+  keywordstyle=\bfseries\color{LASRule},
+  keywordstyle=[2]\bfseries\color{LASMove},
+  keywordstyle=[3]\bfseries\color{LASValue},
+  keywordstyle=[4]\color{LASMove},
+  commentstyle=\color{LASNote},
+  stringstyle=\color{LASInk},
+  columns=fullflexible,keepspaces=true,showstringspaces=false,
+  breaklines=true,breakatwhitespace=true,breakindent=2em,
+  tabsize=4,aboveskip=0pt,belowskip=0pt
+}
+\endinput
