@@ -5,8 +5,10 @@ chance decides, who learns each fact and how play is scored. You can play
 a role, simulate a match or hand a position to an analyzer. No solver
 needs to finish before a game can start.
 
-[Start here](docs/las.md) · [Five arguments](docs/arguments.md) · [Games](examples/games) ·
-[Library](examples/library) · [LaTeX figures](research/paper) · [Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
+[Start here](docs/las.md) · [Try a rule change](trials/14) ·
+[Five arguments](docs/arguments.md) · [LaTeX figures](research/paper) ·
+[Games](examples/games) · [Library](examples/library) ·
+[Design](docs/design.md) · [Experiments](EXPERIMENTS.md)
 
 ## What did Odd learn?
 
@@ -260,6 +262,7 @@ python3 -m trials.12.trees
 python3 -m trials.12.signals
 python3 -m trials.13.replay
 python3 -m trials.13.chase
+python3 -m trials.14.check
 ~~~
 
 [Trial 13](trials/13/README.md) checks single histories against the exact
