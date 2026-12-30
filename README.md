@@ -96,6 +96,34 @@ board with two turns, both variants have 195 legal histories and the
 same capture odds under uniform play. The best payoff Runner can get
 against uniform Tracker changes from 1 to 5/9 when sight is removed.
 
+## Who plays the next card?
+
+In [duplicate bridge](docs/bridge.md), four passes can finish a board.
+Otherwise the auction determines who will play two hands. A defender
+leads, dummy becomes visible, and the winner of each trick leads the
+next. The [card rules](examples/bridge/cards.las) distinguish whose
+hand supplies the card from who makes the decision.
+
+~~~las
+seat = (leader + offset) % 4
+hand = hands[seat]
+controller = declarer if seat == dummy else seat
+~~~
+
+Try [one table](examples/bridge/bridge.las) as North. Enter `1NT` to
+declare and play both North and South. In the [team game](examples/bridge/teams.las)
+two rooms play the same deal. Either room can finish first.
+
+~~~sh
+./bin/las play examples/bridge/bridge.las --player North --strategy practice --seed 7
+./bin/las simulate examples/bridge/teams.las --param boards=3 --strategy practice --seed 7 --report swing
+~~~
+
+How much is one early look at dummy worth? In a [constructed opening
+problem](docs/bridge.md#what-is-an-early-look-worth), East's best expected
+take rises from **6½ tricks to 13**. The argument uses the same card rules
+and two specific deals. It covers every continuation of those deals.
+
 ## What if there is no last turn?
 
 In [Orchard](examples/games/orchard.las) two neighbours choose each year
@@ -263,6 +291,7 @@ python3 -m trials.12.signals
 python3 -m trials.13.replay
 python3 -m trials.13.chase
 python3 -m trials.14.check
+python3 -m trials.15.check
 ~~~
 
 [Trial 13](trials/13/README.md) checks single histories against the exact
@@ -270,6 +299,8 @@ audit. [Trial 12](trials/12/README.md) covers the earlier finite examples.
 Optional [Lean proofs](research/contracts) cover the arithmetic of
 funding, the strategy argument for finite tables and the
 [deviation criterion](research/contracts/README.md#which-deviations-survive-a-translation)
-illustrated by Odds and Evens. A [fourth proof](research/contracts/Orchard.lean)
-covers the orchard best reply at every finite horizon. The parser,
+illustrated by Odds and Evens. Further proofs cover the
+[orchard best reply](research/contracts/Orchard.lean) at every finite
+horizon and the [opening lead](research/contracts/Bridge.lean) in bridge.
+[Trial 15](trials/15) also compares full boards to OpenSpiel. The parser,
 interpreter and translation to those tables are tested Python code.

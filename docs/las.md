@@ -18,6 +18,10 @@ other players choose uniformly. Only explicit announcements and your own answers
 delivered to you. A terminal payoff is available to the analyst. Publish it
 with `show` if a player should learn it.
 
+For a menu of names, enter the listed number or type the exact name,
+such as `1NT` or `QH` in [bridge](bridge.md). An in-range number
+selects by position. On long menus, `n` and `p` turn pages when possible.
+
 `check` explores every legal path, including refusals, to check information,
 funding and terminal utilities. It reports how many distinguishable situations
 each player can face when making a decision. `rounds` groups histories by
@@ -353,6 +357,12 @@ in opposite roles. A single player still cannot receive two requests in
 one round. The results are returned in call order, even when the calls
 finish in a different order.
 
+In [team bridge](bridge.md#two-rooms-one-deal), each room runs the
+same procedure with a different roster and the same immutable hands.
+The auction in one room can end the board before a single card is
+played. The other room continues taking decisions until it too returns.
+The caller receives both scores and computes the difference.
+
 Use `schedule` for a fixed sequence of joint and solo decisions. In
 [corridor.las](../examples/las/corridor.las), the same two robots make
 two sealed declarations. For each declaration they commit together, then
@@ -581,6 +591,7 @@ enumerating every legal answer requires additional information.
 | `("Hold", "Sell")` | One of the listed alternatives | Both |
 | `integers(-5, 5)` | An integer in the closed interval | Both |
 | `vector(3, (0, 1))` | A tuple of three bits chosen as one action | Both |
+| `subsets(2, ("a", "b", "c"))` | Two distinct entries in source order | Both |
 | `integers()`, `integers(0)` | Any integer, or any nonnegative integer | Supply a policy |
 | `rationals(0, 1)` | An exact fraction of any denominator, endpoints included | Supply a policy |
 | `rationals()`, `rationals(lo)` | Any exact number, optionally bounded below | Supply a policy |
@@ -592,6 +603,20 @@ move spaces. The referee validates the complete answer before applying
 it. The textual endpoint accepts fractions such as `2/7`. A LAS expression
 uses `2 / 7`. A Python client uses `Fraction(2, 7)`. Floats and Booleans
 are outside this domain.
+
+`subsets(k, xs)` describes the ways to select `k` entries of an ordinary
+data sequence. Use distinct entries of a common menu type and
+`0 <= k <= len(xs)`. The only zero-card hand is `()`. A two-card choice
+from `("Q", "K", "A")` lists `("Q", "K")`, `("Q", "A")` and `("K", "A")`,
+in that order. The referee rejects a reversed pair. The terminal lets you
+pick one item at a time and puts them in order before submission.
+
+The [bridge deal](../examples/bridge/cards.las) draws
+`subsets(13, remaining)`. A single draw selects a whole hand uniformly.
+Its size, membership checks, indexing and sampling use the source data
+and binomial coefficients. The referee never needs to list all hands to
+select one. Explicitly looping through the description still visits each
+alternative.
 
 In [Districts](../examples/games/districts.las) a choice has three fields
 and must spend exactly the budget. The rule receives only the candidate
@@ -868,9 +893,17 @@ expressions such as `"Yes" if ready else "No"`.
   use `weights=integers(1, n)` for increasing relative weights without
   building a table of probabilities.
 - A comprehension such as `[i for i in range(9) if board[i] == None]`
-  produces an immutable tuple. Use one generator per comprehension.
+  produces an immutable tuple. Generators run from left to right like
+  nested loops. Each later source or filter can read earlier bindings.
+  `[r + s for s in suits for r in ranks]` groups cards by suit.
   `updated(board, i, mark)` returns a copy with one entry replaced.
   Indexing is zero-based and rejects negative indices.
+- `+` also joins two strings or two data sequences. Append one element
+  with `history + ((seat, bid),)`. Aligned intervals and short additions
+  to a large interval stay compact. Other joins can materialize both inputs.
+  `index_of(xs, x)` returns the first matching index in a data sequence
+  using LAS equality. An absent item is an error. Strings support `len`
+  and indexing by Unicode code point, so `"QS"[1] == "S"`.
 - `len`, `sum`, `min`, `max`, `all` and `any` each take one sequence.
   `min` and `max` require at least one number. `abs(x)` takes the absolute
   value of an exact number.

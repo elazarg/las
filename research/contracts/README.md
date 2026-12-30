@@ -1,6 +1,6 @@
 # What do the tables prove?
 
-The language runs without Lean. These four developments use
+The language runs without Lean. These five developments use
 Lean 4.37.1 and its standard library. Run them from the LAS root with
 the toolchain installed.
 
@@ -9,6 +9,8 @@ lean +leanprover/lean4:v4.37.1 research/contracts/Funding.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Contracts.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Deviations.lean
 lean +leanprover/lean4:v4.37.1 research/contracts/Orchard.lean
+lean +leanprover/lean4:v4.37.1 research/contracts/Bridge.lean
+python3 -m trials.15.check
 python3 -m research.contracts.replay
 python3 -m research.contracts.odds
 python3 -m research.contracts.orchard
@@ -69,6 +71,28 @@ Lean verifies the observed table against its transition function and
 instantiates the theorems. Identifying the flag as sufficient state for
 all future iterations and the real limit argument are separate steps
 in the [worked example](../../docs/orchard.md#what-is-checked).
+
+## When does one lead determine the whole score?
+
+[Bridge.lean](Bridge.lean) models [two special layouts at no trump](../../docs/bridge.md#what-is-an-early-look-worth).
+`Legal` requires a card from each hand, following suit if possible,
+and a winner with the highest card of the suit led. `Play` removes the
+four cards and gives the winner the next lead.
+
+- `preserved` and `runs` show that a leader whose cards all outrank
+  competing cards of the same suit keeps winning.
+- `outcome` applies this to every legal nonempty prefix in the two
+  layouts. East can lead only clubs or diamonds. East–West takes either
+  every trick or none, according to the suit held by West.
+- `hidden`, `visible` and `best` give the expected return under a fair
+  split for arbitrary rational probabilities of leading a club. Equal
+  probabilities in the two worlds give half the available tricks. With
+  distinct observations East can win them all.
+
+[Trial 15](../../trials/15) checks the hands and opening observations
+against LAS. The correspondence of the two models and the interpreter
+are outside Lean. The result concerns the constructed layouts with this
+fixed contract, without an assumption about an opponent's card choices.
 
 ## A continuation can spend money
 
