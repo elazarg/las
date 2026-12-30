@@ -9,7 +9,7 @@ from numbers import Rational
 from operator import add, floordiv, ge, gt, le, lt, mod, mul, sub
 import ast
 
-from . import spaces
+from . import limits, spaces
 from .kernel import Domain, InvalidGame
 from .protocols import QUIT, Submission
 from .staged import Pending, Resolution
@@ -356,7 +356,31 @@ def withheld(result):
     return tuple(sorted(result.withheld))
 
 
-def payoff(**entries):
+def roles(prefix, count):
+    name(prefix)
+    count = integer(count)
+    require(count >= 0, "roles expects a nonnegative count")
+    limits.iteration(count, "roles")
+    return tuple(f"{prefix}{i + 1}" for i in range(count))
+
+
+def allocations(owners, amounts):
+    """Assign one amount to each named owner, in the given order."""
+    require(type(owners) is tuple, "expected a tuple of names")
+    names = tuple(map(name, owners))
+    require(len(set(names)) == len(names), "duplicate owner")
+    if type(amounts) in (int, Fraction):
+        return dict.fromkeys(names, amounts)
+    require(spaces.size(items(amounts)) == len(names), "expected one amount per owner")
+    return dict(zip(names, amounts, strict=True))
+
+
+def payoff(*roster, **entries):
+    if roster:
+        require(len(roster) == 2, "expected payoff(roles, amounts)")
+        group = allocations(*roster)
+        require(group.keys().isdisjoint(entries), "duplicate payoff")
+        entries = group | entries
     return Payoff(tuple((p, number(x)) for p, x in entries.items()))
 
 
@@ -400,7 +424,7 @@ ORDER = {ast.Lt: lt, ast.LtE: le, ast.Gt: gt, ast.GtE: ge}
 PURE = {
     "upto": upto, "range": indices, "integers": integers,
     "rationals": rationals, "strings": lambda: spaces.Scalar("strings"), "vector": vector,
-    "abs": lambda x: abs(number(x)),
+    "abs": lambda x: abs(number(x)), "roles": roles,
     "len": lambda xs: spaces.size(items(xs)), "sum": total,
     "min": lambda xs: extrema(min, xs), "max": lambda xs: extrema(max, xs),
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),

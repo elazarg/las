@@ -41,6 +41,11 @@ def _headers(source):
 
 def _declaration(fn, kind):
     expect(not fn.decorator_list, fn, f"{kind} already declares the entry")
+    roster = None
+    if kind in ("game", "form") and fn.args.vararg:
+        roster = fn.args.vararg
+        expect(not roster.annotation, roster, "expected *name for a roster")
+        fn.args.vararg = None
     names = arguments(fn)
     annotation = ast.Name(id=kind, ctx=ast.Load())
     if kind == "strategy":
@@ -48,6 +53,9 @@ def _declaration(fn, kind):
         return
     roles = [ast.copy_location(ast.Name(id=n, ctx=ast.Load()), a)
              for n, a in zip(names, fn.args.args, strict=True)]
+    if roster:
+        ref = ast.copy_location(ast.Name(id=roster.arg, ctx=ast.Load()), roster)
+        roles.append(ast.copy_location(ast.Starred(value=ref, ctx=ast.Load()), roster))
     header = ast.Call(func=annotation, args=roles, keywords=[])
     fn.decorator_list = [ast.copy_location(header, fn)]
     fn.args.args = []

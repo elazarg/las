@@ -76,7 +76,7 @@ def _fold(game, budget, leaf, branch):
         return cache[state]
 
     try:
-        return visit(game.source.run(*game.players, checkpoint=_Frame), budget.steps)[1]
+        return visit(game.source.run(*game.source.params, checkpoint=_Frame), budget.steps)[1]
     except (_NeedsTree, InvalidGame, RecursionError):
         return None
 

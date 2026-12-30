@@ -61,10 +61,9 @@ def describe(table):
         roots.append(table.valuation)
     return {
         "kind": "form" if table.form else "game",
-        "players": table.function.params,
+        "players": table.players,
         "parameters": params,
-        "funds": [{"asset": asset, "owner": owner, "amount": n}
-                  for (asset, owner), n in table.funds.items()],
+        "funds": interchange.balances(table.funds.items()),
         "entry": table.function.site,
         "valuation": table.valuation.site if table.valuation else None,
         "procedures": list(_procedures(roots)),
@@ -81,7 +80,7 @@ def lines(name, detail):
     for key, param in detail["parameters"].items():
         yield f"  param {key} = {interchange.read(param['value'])}"
     for entry in detail["funds"]:
-        yield f"  {entry['asset']}  {entry['owner']} = {entry['amount']}"
+        yield f"  {entry['asset']}  {entry['owner']} = {interchange.read(entry['amount'])}"
     for procedure in detail.get("procedures", ()):
         if procedure["source"] != detail["entry"]:
             label = "valuation" if procedure["source"] == detail["valuation"] else "def"

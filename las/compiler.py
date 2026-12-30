@@ -250,6 +250,8 @@ class Compiler:
                    node, f"{label} expects positional arguments")
             if label == "scores":
                 expect(named.keys() <= {"discount"}, node, "unknown named argument to scores")
+            if label == "payoff":
+                expect(len(node.args) in (0, 2), node, "expected payoff(roles, amounts) or named payoffs")
             if label in ("choose", "request", "draw"):
                 allowed = {"to", "weights"} if label == "draw" else {"knows", "possible"}
                 if label == "choose":
@@ -262,6 +264,8 @@ class Compiler:
             effectful = label in EFFECTS
             if effectful or label in {"request", "payoff", "scores", "net"}:
                 args = named if label == "payoff" else bound.arguments
+                if label == "payoff" and node.args:
+                    args = {"*roles": node.args[0], "*amounts": node.args[1], **named}
                 terms = tuple((k, ast.unparse(x)) for k, x in args.items()
                               if isinstance(x, ast.expr))
                 self.sites.append((at, label, ast.unparse(node), terms))

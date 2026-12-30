@@ -25,6 +25,14 @@ class Parameters(Case):
             api.entry(file).analyze()
         self.assertEqual(api.load(file)["cap"], 10**12)
 
+    def test_static_report_preserves_large_balances_and_parameter_values(self):
+        table = api.entry(GAMES / "auction.las", parameters={"cap": 10**30})
+        report = description.describe(table)
+        exact = {"integer": str(10**30)}
+        self.assertEqual(report["parameters"]["cap"]["value"], exact)
+        self.assertEqual(report["funds"][0]["amount"], exact)
+        self.assertIn(f"  Coin  A = {10**30}", list(description.lines("auction", report)))
+
     def test_same_parameter_in_strategy_and_rules(self):
         file = self.file("numbers", """
             param n = 2

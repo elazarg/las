@@ -193,6 +193,7 @@ explains exactly what counts, including terminal observations.
 |---|---|
 | Does moving first confer an advantage if the answer stays private? | [Joint, hidden and posted bits](examples/games/odds.las) |
 | How much is seeing the pursuer worth? | [Chase on a grid](examples/games/chase.las) · [Work it out](docs/chase.md) |
+| How does group size affect the incentive to contribute? | [A public good](examples/games/commons.las) · [Variable rosters](docs/las.md#vary-the-number-of-players) |
 | Can an incredible threat be part of a Nash equilibrium? | [Entry and an unreached decision](examples/games/entry.las) |
 | How much does waiting cost? | [The same jobs under two discount rates](examples/games/work.las) |
 | When does telling the truth pay? | [A private quality, a public claim and a lying cost](examples/library/market.las) |
@@ -217,7 +218,7 @@ explains exactly what counts, including terminal observations.
 
 ## Scope and verification
 
-LAS uses a trusted referee, fixed roles, exact arithmetic and perfect
+LAS uses a trusted referee, a fixed roster per instance, exact arithmetic and perfect
 recall. Players observe their own answers and explicit disclosures.
 Physical timing and network behavior are outside the model. Use `tick`
 to model passing game time.

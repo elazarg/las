@@ -35,8 +35,8 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
   its owner as a best reply than the chance bit. The second player gains
   26 from responding to a posted bit. See the [calculation](../../docs/design.md#the-smallest-working-example)
   for arbitrary independent biases.
-- The position replay agrees with the exhaustive audit on 61 exports,
-  3,663 legal histories and 1,658 player decision views. It branches through
+- The position replay agrees with the exhaustive audit on 62 exports,
+  3,679 legal histories and 1,662 player decision views. It branches through
   the public referee API, checking prompts, menus, transcripts, decision
   rounds, terminal results, utilities, balances, the full event log and
   chance weights with multiplicity. It visits the siblings in reverse order.
@@ -93,6 +93,13 @@ probability on three multiple-turn games. On a 2×2 board and with two
 turns, seeing Tracker's move changes Runner's best payoff against uniform
 Tracker from 5/9 to 1. On a 3×3 board both are 1. A [play and replay
 test](../../tests/test_chase.py) uses a board of side one trillion.
+
+[Roster tests](../../tests/test_rosters.py) check the public good at
+sizes 1 through 6 with two different multipliers. For 200 members a
+one-history budget per policy still suffices to find the individual
+gain of 99/100 from keeping a contribution. Other checks compare a
+group declaration with individually named roles and exercise funding,
+composition, private votes and separate valuations.
 
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence

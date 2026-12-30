@@ -109,6 +109,54 @@ report = analyze(m["auction"].game, m["truthful"])
 assert report.histories == 81 and report.replies["B"].gain == 0
 ~~~
 
+## Vary the number of players
+
+A [public good](../examples/games/commons.las) asks each member of a
+group to contribute one unit or keep it. Double the total and divide the
+proceeds equally, including among those who kept their unit.
+
+~~~text
+param size = 4
+param multiplier = 2
+members = roles("P", size)
+
+game commons(*members):
+    gifts = collect([request(p, "give", (0, 1)) for p in members])
+    show(members, "total", sum(gifts))
+    share = multiplier * sum(gifts) / size
+    return payoff(members, [share - gift for gift in gifts])
+~~~
+
+`roles("P", 4)` gives `("P1", "P2", "P3", "P4")`. A hand-written
+tuple works too. The star adds the names in that tuple to the game's
+roster at load time. It creates no new variables. Inside the game,
+`members[0]` still means `"P1"`. The roster is fixed for that instance.
+To vary who acts during play, put requests only for the active roles
+in `collect`.
+
+`collect` asks everyone in a single round and returns the answers
+in request order. Here each player learns their own contribution and
+the total. The order of the requests reveals no other contribution.
+
+~~~sh
+./bin/las analyze examples/games/commons.las --strategy contribute
+./bin/las evaluate examples/games/commons.las --param size=30 --strategy contribute --deviation P1=keep
+~~~
+
+When everyone contributes, each gets 1. Keeping a unit saves 1 and
+lowers one's own share by `2 / size`. At size 4 the best gain is 1/2.
+At size 30 the second command visits two histories out of 2³⁰ and
+finds a gain of 14/15 for the specified change.
+
+A game or form can name individual roles before one final roster, as in
+`game sale(Seller, *bidders):`. Use `fund("Coin", bidders, 10, Seller=0)`
+to fund every bidder with ten coins and the seller with zero. In both
+`fund` and `payoff` a single amount applies to everyone in the tuple.
+A sequence of amounts must match the tuple in length and order. Add
+named entries for the other roles. Duplicates are errors. The full player
+list, starting with the individually named roles, is available from
+`describe` or `table.game.players`.
+
 ## What does the player know?
 
 Here are two different rules for [Odds and Evens](../examples/games/odds.las).
@@ -717,8 +765,9 @@ A file contains sibling imports, parameters, constants, procedures, games, forms
 strategies and named compositions. Definitions are available in source order. Imports use
 `from module import name` with optional aliases and resolve only sibling
 `.las` files. Cycles are rejected. Procedures take positional parameters
-and can return a value, or fall through with `None`. A game's parameters
-are its roles. Each name is bound to its string in the body. Each `fund`
+and can return a value, or fall through with `None`. Each individually named
+role is bound to its string in the body. A last `*name` can expand a
+[roster](#vary-the-number-of-players) from a tuple of names. Each `fund`
 declares opening balances for one asset, including named escrow accounts.
 Amounts can use pure expressions over previously defined constants. Use `return payoff(A=..., B=...)` to name every player's utility
 or `return net("asset")` for balance changes. Net utility requires non-player

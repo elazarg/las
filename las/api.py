@@ -17,7 +17,7 @@ from .machine import Function
 from .ownership import Ownership
 from .syntax import parse
 from .tables import Tables
-from .values import Scores, description, integer, law, public, reduced
+from .values import Scores, allocations, description, integer, law, public, reduced
 from .vocabulary import Net, Payoff
 
 
@@ -67,10 +67,15 @@ class Table:
     form: bool = False
     valuation: Function | None = None
     parameters: tuple[Parameter, ...] = ()
+    roster: tuple[str, ...] = ()
+
+    @property
+    def players(self):
+        return self.function.params + self.roster
 
     @cached_property
     def game(self):
-        players = self.function.params
+        players = self.players
 
         def utility(outcome):
             if self.form:
@@ -92,10 +97,11 @@ class Table:
                             message += f"\n  {asset} {owner} opened with {start}, closed with {end}"
                 fail((self.valuation or self.function).site, message)
 
+        program = self.function.run(*self.function.params)
         if self.function.only_choices and not self.form:
-            return ChoiceGame(players, self.funds, self.function.run(*players), utility, self.function)
+            return ChoiceGame(players, self.funds, program, utility, self.function)
         kind = FormGame if self.form else Game
-        return managed(kind(players, self.funds, self.function.run(*players), utility))
+        return managed(kind(players, self.funds, program, utility))
 
     @limits.exact
     def analyze(self, *, timing=False):
@@ -134,9 +140,9 @@ def _literal(node, kind):
     return node.value
 
 
-def _constant(expr, symbols, convert=description):
+def _constant(expr, symbols):
     try:
-        return convert(Compiler(symbols).expression(expr, set())({}))
+        return description(Compiler(symbols).expression(expr, set())({}))
     except SourceError:
         raise
     except (InvalidGame, ZeroDivisionError) as exc:
@@ -170,12 +176,56 @@ def _valued(node, symbols, ownership):
     expect(isinstance(fn, Function) and fn.pure and len(fn.params) == 1, node,
            "expected a pure valuation of one result")
     ownership.root(fn, node)
-    return Table(form.function, form.funds, valuation=fn)
+    return replace(form, form=False, valuation=fn)
+
+
+def _roles(decl, symbols):
+    """Only individual names are bindings. A roster remains an ordinary constant."""
+    names = decl.args
+    roster = ()
+    if names and isinstance(names[-1], ast.Starred):
+        names, ref = names[:-1], names[-1].value
+        expect(isinstance(ref, ast.Name) and ref.id in symbols, ref, "expected a named roster")
+        roster = symbols[ref.id]
+        expect(type(roster) is tuple and all(type(p) is str and p for p in roster),
+               ref, "a roster must be a tuple of role names")
+        expect(all(getattr(n, "id", None) != ref.id for n in names), ref,
+               "a role cannot shadow its roster")
+    expect(all(isinstance(x, ast.Name) for x in names), decl, "expected role names")
+    singles = tuple(x.id for x in names)
+    players = singles + roster
+    expect(players, decl, "expected at least one role")
+    expect(len(set(players)) == len(players), decl, "duplicate role")
+    return singles, roster
+
+
+def _fund(decl, symbols, funds):
+    expect(named_call(decl) == "fund" and
+           (len(decl.args) == 3 or len(decl.args) == 1 and decl.keywords),
+           decl, "expected fund(asset, roles, amounts) or named funding")
+    asset = _literal(decl.args[0], str)
+    entries = {}
+    if len(decl.args) == 3:
+        owners, amounts = (_constant(arg, symbols) for arg in decl.args[1:])
+        try:
+            entries = allocations(owners, amounts)
+        except InvalidGame as exc:
+            fail(site(decl), exc)
+    named = keywords(decl)
+    expect(entries.keys().isdisjoint(named), decl, "repeated funding")
+    entries.update({p: _constant(n, symbols) for p, n in named.items()})
+    for owner, amount in entries.items():
+        try:
+            n = integer(amount)
+        except InvalidGame as exc:
+            fail(site(decl), exc)
+        expect(n >= 0 and (asset, owner) not in funds, decl, "invalid or repeated funding")
+        funds[asset, owner] = n
 
 
 def _definition(node, symbols, ownership):
     params = arguments(node)
-    strategy, form, players, funds = False, False, (), {}
+    strategy, form, players, roster, funds = False, False, (), (), {}
     for i, decl in enumerate(node.decorator_list):
         if i == 0 and isinstance(decl, ast.Name) and decl.id == "strategy":
             expect(len(params) == 4 and len(node.decorator_list) == 1, node,
@@ -183,20 +233,12 @@ def _definition(node, symbols, ownership):
             strategy = True
         elif i == 0:
             kind = named_call(decl)
-            expect(kind in ("game", "form") and decl.args and not decl.keywords and not params
-                   and all(isinstance(x, ast.Name) for x in decl.args), decl,
+            expect(kind in ("game", "form") and decl.args and not decl.keywords and not params, decl,
                    "expected @game(roles) or @form(roles)")
             form = kind == "form"
-            players = tuple(x.id for x in decl.args)
-            expect(len(set(players)) == len(players), decl, "duplicate role")
+            players, roster = _roles(decl, symbols)
         else:
-            expect(named_call(decl) == "fund" and len(decl.args) == 1 and decl.keywords,
-                   decl, "expected @fund(asset, ...)")
-            asset = _literal(decl.args[0], str)
-            for owner, amount in keywords(decl).items():
-                n = _constant(amount, symbols, integer)
-                expect(n >= 0 and (asset, owner) not in funds, decl, "invalid or repeated funding")
-                funds[asset, owner] = n
+            _fund(decl, symbols, funds)
 
     compiler = Compiler(symbols)
     fn = compiler.compile(node, players or params)
@@ -205,9 +247,9 @@ def _definition(node, symbols, ownership):
         expect(fn.pure, node, "a strategy must be pure")
         ownership.root(fn, node)
         return Strategy(fn)
-    if players:
+    if players or roster:
         ownership.root(fn, node)
-        return Table(fn, funds, form=form)
+        return Table(fn, funds, form=form, roster=roster)
     return fn
 
 
