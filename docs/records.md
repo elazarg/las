@@ -12,7 +12,8 @@ prompt, menu and local view.
 ./bin/las describe examples/games/auction.las --json
 ~~~
 
-The inventory contains opening funds, roles and the source of the
+The inventory contains parameter defaults and current values, opening
+funds, roles and the source of the
 entry, valuation, named policies and helper procedures. Each procedure
 has its original LAS definition, constants used in its body, call targets
 and a list of rule sites. Each site carries a file and line, kind, an
@@ -32,7 +33,7 @@ whether a site is reached, how often it runs or whether a claim holds.
 ~~~
 
 The document names the entry, players in utility order, initial funds,
-profile and seed. Each element of `runs` is a separate play.
+parameter values, profile and seed. Each element of `runs` is a separate play.
 
 - `events` preserves execution order. A draw has a chance law and value.
   A joint decision is one `round`. It contains each request with its
@@ -87,7 +88,7 @@ support. With no profile the probabilities attached to player decisions
 are ignored. A full replay also checks the recorded result. A requested
 prefix checks just those events.
 
-Keep the source revision with a record. Source locations are checked,
+Keep the source revision and the same parameters with a record. Source locations are checked,
 so even a line number change can break a replay. This is a reproducibility
 check under trusted inputs. It cannot establish how a recorded random
 value was generated or whether other histories satisfy the rules.

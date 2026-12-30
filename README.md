@@ -66,8 +66,14 @@ ends when a player leads by two. There is no fixed last round.
 ~~~sh
 ./bin/las describe examples/games/auction.las --json
 ./bin/las simulate examples/games/auction.las --strategy truthful --seed 7 --trace
+./bin/las analyze examples/games/auction.las --param cap=2 --strategy truthful
 ./bin/las simulate examples/games/rally.las --seed 2 --runs 3 --steps 6
 ~~~
+
+The third command changes the one declared parameter `cap`. The same
+rules now describe an auction with three possible values and bids per
+player. The checker covers all 81 histories and finds truthful play is a
+Nash equilibrium **for this instance**. The default cap remains a trillion.
 
 - `describe` lists roles, funding and rule sites without starting play.
 - `play` and `simulate` follow one history at a time. `--trace` is a private
@@ -79,6 +85,13 @@ ends when a player leads by two. There is no fixed last round.
 Use `simulate --json` to save a private play with its moves, signals,
 probabilities, payments and scores. [Branch from a saved play](docs/records.md)
 or use the [referee API](docs/las.md#python-interface).
+
+[Play Chase](docs/chase.md) for a larger example. Two players move on
+a grid and receive different information after each turn. Give Runner
+sight of Tracker or report only whether Tracker caught them. On a 2×2
+board with two turns, both variants have 195 legal histories and the
+same capture odds under uniform play. The best payoff Runner can get
+against uniform Tracker changes from 1 to 5/9 when sight is removed.
 
 ## How much can we establish without solving a game?
 
@@ -179,6 +192,7 @@ explains exactly what counts, including terminal observations.
 | Question | Source |
 |---|---|
 | Does moving first confer an advantage if the answer stays private? | [Joint, hidden and posted bits](examples/games/odds.las) |
+| How much is seeing the pursuer worth? | [Chase on a grid](examples/games/chase.las) · [Work it out](docs/chase.md) |
 | Can an incredible threat be part of a Nash equilibrium? | [Entry and an unreached decision](examples/games/entry.las) |
 | How much does waiting cost? | [The same jobs under two discount rates](examples/games/work.las) |
 | When does telling the truth pay? | [A private quality, a public claim and a lying cost](examples/library/market.las) |
@@ -221,6 +235,7 @@ python3 -m trials.12.compatibility
 python3 -m trials.12.trees
 python3 -m trials.12.signals
 python3 -m trials.13.replay
+python3 -m trials.13.chase
 ~~~
 
 [Trial 13](trials/13/README.md) checks single histories against the exact

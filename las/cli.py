@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from fractions import Fraction
 import json
 from pathlib import Path
 from random import Random
@@ -58,7 +59,8 @@ def _transition(before, after):
             print("  " + _event(event))
 
 
-def simulate(game, strategy, label, args):
+def simulate(table, strategy, label, args):
+    game = table.game
     require(args.runs > 0, "expected a positive number of runs")
     rng = Random(args.seed)
     if args.json:
@@ -66,6 +68,7 @@ def simulate(game, strategy, label, args):
                    for _ in range(args.runs)]
         print(json.dumps({"name": args.game or Path(args.file).stem, "players": game.players,
                           "funds": interchange.balances(game.funds.items()), "profile": label,
+                          "parameters": {p.name: interchange.data(p.value) for p in table.parameters},
                           "seed": args.seed, "runs": samples}, indent=2))
         return
     scores, stopped = Counter(), 0
@@ -228,11 +231,36 @@ def evaluate(game, strategy, label, symbols, args):
         print(f"{change.player}    gain from this change {change.gain}")
 
 
+def _parameters(items):
+    result = {}
+    for item in items:
+        name, eq, text = item.partition("=")
+        require(eq and all(part.isidentifier() for part in name.split(".")),
+                "expected a parameter name and value, for example cap=3")
+        require(name not in result, f"duplicate parameter {name}")
+        try:
+            if text in ("True", "False"):
+                value = text == "True"
+            elif text.startswith('"'):
+                value = json.loads(text)
+            elif "/" in text:
+                a, b = text.split("/", 1)
+                value = Fraction(int(a), int(b))
+            else:
+                value = int(text)
+        except (ValueError, ZeroDivisionError) as exc:
+            raise InvalidGame(f"invalid value for parameter {name}, expected an integer, "
+                              "ratio, Boolean or double-quoted string") from exc
+        result[name] = value
+    return result
+
+
 def _dispatch(args):
+    parameters = _parameters(args.param)
     if args.command == "relink":
-        before, after = relink(args.file, args.old, args.new, args.game)
+        before, after = relink(args.file, args.old, args.new, args.game, parameters=parameters)
     else:
-        symbols = api.load(args.file)
+        symbols = api.load(args.file, parameters=parameters)
         name = args.game or Path(args.file).stem
         table = api.select(symbols, name)
         strategy = equally_likely
@@ -245,7 +273,7 @@ def _dispatch(args):
         if args.command == "describe":
             return describe(symbols, name, table, args.json)
         if args.command == "simulate":
-            return simulate(table.game, strategy, label, args)
+            return simulate(table, strategy, label, args)
         if args.command == "evaluate":
             return evaluate(table.game, strategy, label, symbols, args)
         if args.command == "analyze":
@@ -263,7 +291,8 @@ def _dispatch(args):
         if args.command == "check":
             return check(table.game, args.outcomes, args.timing)
         before = contract(table.game)
-        after = contract(api.entry(args.other, args.other_game).game)
+        other = api.entry(args.other, args.other_game, parameters=_parameters(args.other_param))
+        after = contract(other.game)
         before.require(after)
     print(f"Same game contract for this client. {before.histories} and {after.histories} "
           f"histories, {len(before.menus)} decision views, {len(before.law)} observable results.")
@@ -290,6 +319,8 @@ def main(argv=None):
         cmd = commands.add_parser(action, help=help_text)
         cmd.add_argument("file", help="path to a .las file")
         cmd.add_argument("--game", help="game name, defaults to the file stem")
+        cmd.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
+                         help="set a declared parameter for this instance, repeatable")
         if action not in ("describe", "simulate"):
             cmd.add_argument("--max-steps", type=int, default=limits.DEFAULT.steps,
                              help="exact search budget in referee events per path")
@@ -328,6 +359,8 @@ def main(argv=None):
         if action == "compare":
             cmd.add_argument("other", help="other .las file")
             cmd.add_argument("--other-game", help="game in the other file")
+            cmd.add_argument("--other-param", action="append", default=[], metavar="NAME=VALUE",
+                             help="set a parameter of the second game, repeatable")
         if action == "relink":
             cmd.add_argument("old", help="original imported .las file")
             cmd.add_argument("new", help="replacement .las file")

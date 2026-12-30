@@ -96,6 +96,24 @@ class Sessions(Case):
 
 
 class Duration(Case):
+    def test_policy_does_not_retain_the_complete_history_of_each_turn(self):
+        rules = api.load(self.file("repeat", """
+            def count(history):
+                return len(history)
+            game repeat(A):
+                while True:
+                    x = choose(A, "bit", (0, 1))
+            strategy alternate(player, prompt, menu, view):
+                return count(view) % 2
+        """))
+        policy = rules["alternate"]
+        prefix = runtime.run(rules["repeat"].game, policy, steps=2000)
+        view = prefix.decisions[0].view
+        self.assertEqual(len(view), 2000)
+        self.assertEqual(view[-1], ("answer", "bit", 1))
+        self.assertFalse(policy.function._memo)
+        self.assertLess(len(rules["count"]._memo), 100)
+
     def test_search_budget_is_independent_of_python_recursion_depth(self):
         game = self.game("""
             for n in range(1200):

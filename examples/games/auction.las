@@ -1,5 +1,5 @@
 # Two independent values and two bids, each from a trillion and one amounts.
-cap = 1_000_000_000_000
+param cap = 1_000_000_000_000
 amounts = upto(cap)
 
 

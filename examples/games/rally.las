@@ -1,10 +1,12 @@
 # Win by two points. A tied score can keep the match going indefinitely.
 sides = ("Left", "Right")
+param margin = 2
 
 
 game rally(Server, Receiver):
+    assert margin > 0, "a winning margin must be positive"
     lead = 0
-    while -2 < lead < 2:
+    while -margin < lead < margin:
         simultaneous:
             serve = choose(Server, "serve", sides)
             cover = choose(Receiver, "cover", sides)

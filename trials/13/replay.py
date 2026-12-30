@@ -55,7 +55,7 @@ def replay():
     totals = Counter()
     skip = {("las", "committee"), ("library", "board"),
             ("games", "auction"), ("games", "rally"),
-            ("games", "divide"), ("games", "districts")}
+            ("games", "divide"), ("games", "districts"), ("games", "chase")}
     for folder in ("las", "library", "games"):
         for path in sorted(Path("examples", folder).glob("*.las")):
             for name, obj in api.load(path).items():

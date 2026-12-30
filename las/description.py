@@ -40,6 +40,8 @@ def _procedures(roots):
 
 def describe(table):
     """Return a JSON-compatible inventory. A listed site may be conditional."""
+    params = {p.name: {"source": p.source, "default": interchange.data(p.default),
+                       "value": interchange.data(p.value)} for p in table.parameters}
     if isinstance(table, Product):
         players, funds, components = set(), [], {}
         for name, child in table.parts.items():
@@ -52,7 +54,7 @@ def describe(table):
             components[name] = {"seats": seats, "game": detail}
             for account in detail["funds"]:
                 funds.append(account | {"owner": name + ":" + account["owner"]})
-        return {"kind": "together", "players": sorted(players), "funds": funds,
+        return {"kind": "together", "players": sorted(players), "funds": funds, "parameters": params,
                 "tables": components}
     roots = [table.function]
     if table.valuation is not None:
@@ -60,6 +62,7 @@ def describe(table):
     return {
         "kind": "form" if table.form else "game",
         "players": table.function.params,
+        "parameters": params,
         "funds": [{"asset": asset, "owner": owner, "amount": n}
                   for (asset, owner), n in table.funds.items()],
         "entry": table.function.site,
@@ -75,6 +78,8 @@ def profile(strategy):
 
 def lines(name, detail):
     yield f"{detail['kind']} {name}({', '.join(detail['players'])})"
+    for key, param in detail["parameters"].items():
+        yield f"  param {key} = {interchange.read(param['value'])}"
     for entry in detail["funds"]:
         yield f"  {entry['asset']}  {entry['owner']} = {entry['amount']}"
     for procedure in detail.get("procedures", ()):

@@ -53,7 +53,7 @@ The [auction](../examples/games/auction.las) uses the same `cap` in the
 bidding rules and the opening balances. A uniform draw from `upto(cap)`
 uses an integer ticket. A bidder can enter a large bid directly. Neither
 operation needs to build a list of bids. The [rally](../examples/games/rally.las)
-uses `while -2 < lead < 2:` to let the rules determine when play ends.
+uses `while -margin < lead < margin:` to let the rules determine when play ends.
 Each rally has three events, a simultaneous decision, a point reward
 and a public score update.
 
@@ -64,6 +64,50 @@ across indistinguishable histories require a separate audit. Use
 `play --checked` for that audit, including all opponent decisions, before
 the first turn. Otherwise a faulty game may leak information through the
 request it presents.
+
+## Change an instance
+
+A `param` declaration gives a setting a default. Changing it rebuilds
+the whole game, including derived menus, budgets and strategies. The
+[large auction](../examples/games/auction.las) starts with
+
+~~~text
+param cap = 1_000_000_000_000
+amounts = upto(cap)
+~~~
+
+~~~sh
+./bin/las describe examples/games/auction.las --param cap=2
+./bin/las analyze examples/games/auction.las --param cap=2 --strategy truthful
+./bin/las analyze examples/games/rally.las --param margin=1
+./bin/las analyze examples/games/work.las --game impatient --param patience=3/4 --at job
+~~~
+
+At `cap=2`, the sale has 81 histories. Truthful bidding earns the two
+bidders 4/9 each and the seller 5/9. The computed unilateral gains are
+zero. This answers the question at that cap. The large instance still
+has its own analysis obligations. With `margin=1` the rally lasts one
+round, so all four possible pairs of moves can be checked.
+
+Repeat `--param name=value` for multiple parameters. Use `module.name`
+for a parameter declared in an imported file. Supply an integer, ratio,
+`True`, `False` or a double-quoted string of the declared kind. For
+example, the shell spelling `--param 'item="Book"'` passes the quotes
+through to LAS. A default of `1 / 2` admits integer as well as fractional
+values. A default of `2` requires an integer. Ordinary constants cannot
+be overridden. `compare` takes `--other-param` for its second file.
+`relink` uses the same parameters in both builds.
+[Chase](chase.md) uses two integers for the board and time limit and a
+Boolean to change one player's information.
+
+~~~python
+from las.api import load
+from las.audit import analyze
+
+m = load("examples/games/auction.las", parameters={"cap": 2})
+report = analyze(m["auction"].game, m["truthful"])
+assert report.histories == 81 and report.replies["B"].gain == 0
+~~~
 
 ## What does the player know?
 
@@ -396,7 +440,7 @@ def total(job):
     return scores("earnings")
 
 def discounted(job):
-    return scores("earnings", discount=1 / 2)
+    return scores("earnings", discount=patience)
 
 work = value(jobs, total)
 impatient = value(jobs, discounted)
@@ -407,7 +451,8 @@ impatient = value(jobs, discounted)
 ./bin/las analyze examples/games/work.las --game impatient --at job
 ~~~
 
-The first valuation prefers slow work, worth 6 versus 3. The second
+With the default `param patience = 1 / 2`, the first valuation prefers slow
+work, worth 6 versus 3. The second
 prefers quick work, worth 1 versus 3/4. A reward at elapsed time `t`
 contributes its amount times `discount` to the power `t`. The factor
 lies between zero and one inclusive. A reward at time zero always has
@@ -668,7 +713,7 @@ before the block. The result names are available after the block.
 The decorator and expression forms used in the earlier examples
 compile to the same instructions.
 
-A file contains sibling imports, constants, procedures, games, forms,
+A file contains sibling imports, parameters, constants, procedures, games, forms,
 strategies and named compositions. Definitions are available in source order. Imports use
 `from module import name` with optional aliases and resolve only sibling
 `.las` files. Cycles are rejected. Procedures take positional parameters
@@ -713,7 +758,8 @@ expressions such as `"Yes" if ready else "No"`.
   `updated(board, i, mark)` returns a copy with one entry replaced.
   Indexing is zero-based and rejects negative indices.
 - `len`, `sum`, `min`, `max`, `all` and `any` each take one sequence.
-  `min` and `max` require at least one number.
+  `min` and `max` require at least one number. `abs(x)` takes the absolute
+  value of an exact number.
 - `record(winner=p, price=x)` packages ordinary data in named fields.
   Read a field with `result.winner`. Top-level constants can use pure
   expressions. A record cannot contain a decision right.
@@ -898,7 +944,9 @@ Ignore partial observations from a failed or interrupted traversal.
 Search limits have no effect on ordinary play. A program can play forever
 or spend unbounded time computing before its next effect. `--steps` counts
 events, so it cannot interrupt the latter. Trust the source for computational
-cost. The interpreter keeps histories in memory. It assumes a trusted local
+cost. The interpreter keeps histories in memory and copies the updated
+transcript on each step. A play of length `n` can take quadratic time
+even if each rule does a constant amount of work. It assumes a trusted local
 referee, fixed roles and perfect recall. Model elapsed time, communication
 outside the game and strategic nonresponse explicitly. No finite audit
 establishes a result for all game sizes.

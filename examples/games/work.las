@@ -1,4 +1,7 @@
 # The same work and payment dates, valued by two different workers.
+param patience = 1 / 2
+
+
 form jobs(Worker):
     job = choose(Worker, "job", ("Quick", "Slow"))
     reward(Worker, "earnings", -1)
@@ -16,7 +19,7 @@ def total(job):
 
 
 def discounted(job):
-    return scores("earnings", discount=1 / 2)
+    return scores("earnings", discount=patience)
 
 
 work = value(jobs, total)

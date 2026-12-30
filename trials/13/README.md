@@ -13,6 +13,7 @@ Run from the repository root with Python 3.10 or newer.
 ~~~sh
 python3 -m unittest discover
 python3 -m trials.13.replay
+python3 -m trials.13.chase
 python3 -m trials.12.compatibility
 python3 -m las.cli analyze examples/games/odds.las
 python3 -m las.cli analyze examples/games/odds.las --game posted
@@ -45,7 +46,7 @@ python3 -m las.cli analyze examples/games/rally.las --max-steps 20
 - The replay includes unvalued forms. It skips the known invalid committee,
   the large [board experiment](../12/board.py), the large auction and
   the indefinite rally, the rational pie division and the allocation
-  predicate. The earlier [compatibility test](../12/compatibility.py)
+  predicate and the default 8×8 pursuit game. The earlier [compatibility test](../12/compatibility.py)
   compares directly with the previous interpreter on 39 exports with
   3,359 histories and one expected rejection.
 - With the seed above the rally finishes twice and stops once at a tie.
@@ -79,6 +80,19 @@ eight sample plays and check the endpoint projections separately.
 [Game time](../../tests/test_periods.py) checks that the same form can
 support opposite preferences over payment dates. It also checks table
 clocks and the relative order of periods and rewards in comparisons.
+
+The [parameter tests](../../tests/test_parameters.py) vary the large
+auction's cap over 0, 1, 2 and 4. In each case the exact history count
+is `(cap + 1)^4` and the computed truthful profile has zero gains.
+The test makes no assertion covering every auction size.
+
+[Chase](../../docs/chase.md) has a [separate check](chase.py).
+A direct calculation on the grid agrees with both one-turn best replies
+on sides 2 through 7. It also checks the count of paths and the capture
+probability on three multiple-turn games. On a 2×2 board and with two
+turns, seeing Tracker's move changes Runner's best payoff against uniform
+Tracker from 5/9 to 1. On a 3×3 board both are 1. A [play and replay
+test](../../tests/test_chase.py) uses a board of side one trillion.
 
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence

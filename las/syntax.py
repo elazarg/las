@@ -28,6 +28,9 @@ def _headers(source):
             if name in ("game", "form", "strategy") and not col and following.type == tokenize.NAME:
                 declarations[row] = name
                 lines[row-1] = "def" + lines[row-1][token.end[1]:]
+            elif name == "param" and not col and following.type == tokenize.NAME:
+                declarations[row] = name
+                lines[row-1] = lines[row-1][following.start[1]:]
             elif name in ("simultaneous", "lockstep") and following.string == ":":
                 groups[row] = name
                 line = lines[row-1]
@@ -90,7 +93,11 @@ def parse(text, filename):
             child.file = filename
     lines = text.splitlines()
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef):
+        if declarations.get(node.lineno) == "param" and not node.col_offset:
+            expect(isinstance(node, ast.Assign) and len(node.targets) == 1
+                   and isinstance(node.targets[0], ast.Name), node, "expected param name = default")
+            node.parameter = True
+        elif isinstance(node, ast.FunctionDef):
             first = node.decorator_list[0] if node.decorator_list else node
             node.definition = "\n".join(lines[first.lineno-1:node.end_lineno])
             if node.lineno in declarations:

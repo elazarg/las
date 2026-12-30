@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from .machine import Function
 from .ownership import Ownership
 from .syntax import parse
 from .tables import Tables
-from .values import Scores, description, integer, law, public
+from .values import Scores, description, integer, law, public, reduced
 from .vocabulary import Net, Payoff
 
 
@@ -26,7 +27,10 @@ class Strategy:
 
     def __call__(self, player, prompt, menu, view):
         try:
-            return law(self.function.value(player, prompt, menu, tuple(view)), menu)
+            # A play supplies a longer view each turn. Retaining every prefix
+            # as a memo key would make the policy's live storage quadratic.
+            result = self.function.run(player, prompt, menu, tuple(view))
+            return law(result.value, menu)
         except InvalidGame as exc:
             raise InvalidGame(f"{self.function.site}: strategy for {player}.{prompt} "
                               f"after {view!r}: {exc}") from exc
@@ -49,11 +53,20 @@ class CombinedGame(Game):
 
 
 @dataclass(frozen=True)
+class Parameter:
+    name: str
+    default: object
+    value: object
+    source: str
+
+
+@dataclass(frozen=True)
 class Table:
     function: Function
     funds: dict
     form: bool = False
     valuation: Function | None = None
+    parameters: tuple[Parameter, ...] = ()
 
     @cached_property
     def game(self):
@@ -94,6 +107,7 @@ class Table:
 class Product:
     parts: dict
     seats: dict
+    parameters: tuple[Parameter, ...] = ()
 
     @cached_property
     def _tables(self):
@@ -200,17 +214,31 @@ def _definition(node, symbols, ownership):
 class Modules:
     """A fresh import graph per build. Resolve each sibling once, before use."""
 
-    def __init__(self, replacement=None):
+    def __init__(self, replacement=None, parameters=None):
         self.loaded = {}
         self.active = set()
         self.ownership = Ownership()
         self.redirect = {}
         self.changed = False
+        self.settings = dict(parameters or {})
+        self.parameters = {}
         if replacement is not None:
             old, new = (Path(p).resolve() for p in replacement)
             self.redirect[old] = new
 
-    def read(self, path):
+    def parameter(self, node, symbols, module):
+        local = node.targets[0].id
+        name = f"{module}.{local}" if module else local
+        default = _constant(node.value, symbols)
+        expect(type(default) in (int, Fraction, bool, str), node,
+               "expected a scalar parameter default")
+        value = reduced(self.settings.pop(name, default))
+        expect(type(value) is type(default) or (type(default) is Fraction and type(value) is int),
+               node, f"wrong type for parameter {name}, default is {default!r}")
+        self.parameters[name] = Parameter(name, default, value, site(node))
+        return value
+
+    def read(self, path, module=None):
         path = path.resolve()
         if path in self.loaded:
             return self.loaded[path]
@@ -237,7 +265,7 @@ class Modules:
                 if source in self.redirect:
                     source = self.redirect[source]
                     self.changed = True
-                other = self.read(source)
+                other = self.read(source, node.module)
                 for item in node.names:
                     expect(item.name in other, node, f"unknown import {item.name}")
                     define(item.asname or item.name, other[item.name])
@@ -246,7 +274,9 @@ class Modules:
             elif (isinstance(node, ast.Assign) and len(node.targets) == 1
                   and isinstance(node.targets[0], ast.Name)):
                 expr = node.value
-                if isinstance(expr, ast.Call) and named_call(expr) == "together":
+                if getattr(node, "parameter", False):
+                    value = self.parameter(node, symbols, module)
+                elif isinstance(expr, ast.Call) and named_call(expr) == "together":
                     value = _product(expr, symbols)
                 elif isinstance(expr, ast.Call) and named_call(expr) == "value":
                     value = _valued(expr, symbols, self.ownership)
@@ -260,12 +290,18 @@ class Modules:
         return symbols
 
 
-def load(path, *, replacement=None):
+def load(path, *, replacement=None, parameters=None):
     """Compile one entry file and its imports. A replacement is an (old, new) path pair."""
-    modules = Modules(replacement)
+    modules = Modules(replacement, parameters)
     result = modules.read(Path(path))
     if replacement and not modules.changed:
         raise InvalidGame(f"{Path(replacement[0]).name} is not imported by {Path(path).name}")
+    if modules.settings:
+        raise InvalidGame(f"unknown parameter {next(iter(modules.settings))!r}")
+    if modules.parameters:
+        settings = tuple(modules.parameters.values())
+        return {name: replace(obj, parameters=settings) if isinstance(obj, (Table, Product)) else obj
+                for name, obj in result.items()}
     return result
 
 
@@ -276,5 +312,6 @@ def select(symbols, name):
     return value
 
 
-def entry(path, name=None, *, replacement=None):
-    return select(load(path, replacement=replacement), name or Path(path).stem)
+def entry(path, name=None, *, replacement=None, parameters=None):
+    module = load(path, replacement=replacement, parameters=parameters)
+    return select(module, name or Path(path).stem)

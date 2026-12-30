@@ -400,6 +400,7 @@ ORDER = {ast.Lt: lt, ast.LtE: le, ast.Gt: gt, ast.GtE: ge}
 PURE = {
     "upto": upto, "range": indices, "integers": integers,
     "rationals": rationals, "strings": lambda: spaces.Scalar("strings"), "vector": vector,
+    "abs": lambda x: abs(number(x)),
     "len": lambda xs: spaces.size(items(xs)), "sum": total,
     "min": lambda xs: extrema(min, xs), "max": lambda xs: extrema(max, xs),
     "all": lambda xs: all(map(boolean, items(xs))), "any": lambda xs: any(map(boolean, items(xs))),

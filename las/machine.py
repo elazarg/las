@@ -67,6 +67,10 @@ class Function:
 
     def value(self, *args):
         """Share pure calculations on ordinary data across different histories."""
+        # Large boards and long histories passed to helpers are poor cache
+        # keys. Avoid retaining all their intermediate versions.
+        if any(type(arg) is tuple and len(arg) > 64 for arg in args):
+            return self.run(*args).value
         try:
             public(args)
         except InvalidGame:  # An opaque capability or a request is never a cache key.

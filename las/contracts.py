@@ -200,11 +200,11 @@ def contract(game):
     return Contract(game.players, dict(game.funds), menus, law, summary.histories)
 
 
-def relink(client, old, new, name=None):
+def relink(client, old, new, name=None, *, parameters=None):
     """Check the same named client with one transitive import redirected."""
     if Path(old).resolve() == Path(client).resolve():
         raise InvalidGame("relink replaces an imported library, use compare for whole games")
-    before = contract(api.entry(client, name).game)
-    after = contract(api.entry(client, name, replacement=(old, new)).game)
+    before = contract(api.entry(client, name, parameters=parameters).game)
+    after = contract(api.entry(client, name, replacement=(old, new), parameters=parameters).game)
     before.require(after)
     return before, after

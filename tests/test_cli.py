@@ -71,6 +71,28 @@ class Commands(Case):
         self.assertEqual(inventory["funds"][-1], {"asset": "Lot", "owner": "Seller", "amount": 1})
         self.assertIn("call", self.run_cli("describe", GAMES / "odds.las", "--json"))
 
+    def test_parameter_overrides(self):
+        file = GAMES / "auction.las"
+        small = ("--param", "cap=2")
+        output = self.run_cli("analyze", file, *small, "--strategy", "truthful")
+        self.assertIn("81 legal histories", output)
+        self.assertIn("Nash equilibrium", output)
+        data = json.loads(self.run_cli("simulate", file, *small, "--json", "--seed", 0))
+        self.assertEqual(data["parameters"], {"cap": 2})
+        full = json.loads(self.run_cli("describe", file, *small, "--json"))
+        self.assertEqual(full["parameters"]["cap"]["default"], 10**12)
+        self.assertEqual(full["parameters"]["cap"]["value"], 2)
+        for option in ("cap", "cap=0.5", "cap=1/0", "missing=5", "cap=True", "cap=3"):
+            args = small if option == "cap=3" else ()
+            self.assertIn("param", self.run_cli("describe", file, *args, "--param", option, bad=True))
+        self.assertIn("Same game contract", self.run_cli("compare", file, file, *small,
+                                                         "--other-param", "cap=2"))
+        self.assertIn("opening funds changed", self.run_cli("compare", file, file, *small,
+                                                          "--other-param", "cap=1", bad=True))
+        work = self.run_cli("analyze", GAMES / "work.las", "--game", "impatient",
+                            "--param", "patience=3/4", "--at", "job")
+        self.assertIn("'Slow' 47/16", work)
+
     def test_search_limits_are_not_verdicts(self):
         for cmd, path, option in [
             ("check", "odds", "--max-steps"),
