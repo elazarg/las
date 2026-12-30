@@ -4,7 +4,7 @@ from fractions import Fraction
 import json
 
 from . import runtime, spaces, values
-from .effects import Tick
+from .effects import Report, Tick
 from .kernel import Draw, InvalidGame, Reward, Round, Settlement, Show, Transfer, equally_likely
 from .protocols import Submission
 from .values import Record, require
@@ -124,6 +124,8 @@ def event(position):
                       "amount": data(e.amount)}
     if isinstance(e, Tick):
         return row | {"kind": "tick", "periods": data(e.periods), "table": list(e.table)}
+    if isinstance(e, Report):
+        return row | {"kind": "report", "name": e.name, "value": data(e.value), "table": list(e.table)}
     raise TypeError(f"unexpected LAS event type {type(e).__name__}")
 
 

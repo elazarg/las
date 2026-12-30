@@ -821,6 +821,7 @@ expressions such as `"Yes" if ready else "No"`.
 | `show(p, label, value)` | Send data to one player or a tuple of recipients. The recipient list controls disclosure. |
 | `pay(asset, source, target, amount)` | Move a nonnegative integer amount. Payment alone sends no observation. |
 | `tick(n)` | Advance game time by a positive integer number of periods. The default is one. |
+| `report(label, value)` | Save [a private measurement](records.md#measure-something-privately) in the referee trace. No player receives it. |
 | `reward(p, stream, amount)` | Record a signed exact amount for the analyst. It sends no observation and moves no funds. |
 | `options(values)`, `answer(reply)` | Add a refusal to a menu and decode it to `None`. [Optional choice](../examples/las/choices.las) packages both. |
 | `commit(requests, audience)` | Collect simultaneous sealed submissions or refusals. Announce participation and return a pending handle. |
@@ -980,7 +981,7 @@ An exact search defaults to 256 referee events per path, 1,000,000
 histories per search and 1,000,000 loop iterations per uninterrupted
 function call or comprehension. Change these using `--max-steps`,
 `--max-histories` and `--max-iterations`. A joint round counts as one event.
-Each draw, delivery, transfer and reward also counts once. A factored
+Each draw, delivery, transfer, tick, report and reward also counts once. A factored
 analysis budgets each table separately. A product can represent more
 histories than its individual searches inspect.
 

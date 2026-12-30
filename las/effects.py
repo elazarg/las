@@ -119,6 +119,18 @@ def reward(player, label, amount):
 
 
 @dataclass(frozen=True, slots=True)
+class Report:
+    name: str
+    value: object
+    table: tuple = ()
+
+
+def report(label, value):
+    """A private referee measurement. No delivery, score or advance in game time."""
+    return perform(Report(name(label), public(value)))
+
+
+@dataclass(frozen=True, slots=True)
 class Tick:
     periods: int
     table: tuple = ()
@@ -172,7 +184,7 @@ def exercise(token):
 
 EFFECTS = {
     "draw": draw, "choose": choose, "show": show, "pay": pay, "reward": reward, "tick": tick,
-    "collect": collect,
+    "collect": collect, "report": report,
     "commit": commit, "cancel": cancel, "open_in": open_in,
     "grant": lambda req: procedure(grant, req), "delegate": delegate, "exercise": exercise,
 }

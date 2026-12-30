@@ -101,6 +101,13 @@ gain of 99/100 from keeping a contribution. Other checks compare a
 group declaration with individually named roles and exercise funding,
 composition, private votes and separate valuations.
 
+[Private report tests](../../tests/test_reports.py) compare games with
+and without logging and check their player views, best replies and EFG
+exports. A pair of games has identical report and utility distributions
+separately, yet the two joint distributions have disjoint support.
+The [auction calculation](../../docs/records.md#measure-something-privately)
+checks the link between realized utilities and loss for every outcome.
+
 These examples are selected demonstrations. They provide no bound on
 analysis cost, no guarantee that arbitrary code terminates and no evidence
 that unfamiliar readers prefer one spelling of the rules.

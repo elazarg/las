@@ -96,7 +96,9 @@ class Interchange(Case):
         self.assertLess(len(json.dumps(run)), 5000)
         position = interchange.replay(game, run, through=4)
         self.assertEqual([d.size for d in position.decisions], [10**12 + 1] * 2)
-        changed = position.advance({"A": 0, "B": 0}).advance().advance().advance()
+        changed = position.advance({"A": 0, "B": 0})
+        while isinstance(changed, runtime.Referee):
+            changed = changed.advance()
         self.assertEqual(changed.utilities[-1], 0)
         self.assertGreater(interchange.replay(game, run).utilities[-1], 0)
 

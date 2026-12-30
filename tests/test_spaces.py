@@ -2,7 +2,7 @@ from fractions import Fraction as F
 from random import Random
 from unittest.mock import Mock
 
-from las import api, audit, limits, runtime, spaces
+from las import api, audit, interchange, limits, runtime, spaces
 from las.kernel import InvalidGame
 from las.play import Finished, start
 from las.protocols import QUIT, Submission
@@ -73,7 +73,9 @@ class Intervals(Case):
         for v in [True, 0.0, F(3, 2), hi + 1, "12"]:
             with self.assertRaises(InvalidGame):
                 bid.advance({"A": v, "B": 42})
-        result = bid.advance({"A": F(hi), "B": 42}).advance().advance().advance()
+        sold = bid.advance({"A": F(hi), "B": 42}).advance().advance().advance()
+        self.assertEqual(interchange.event(sold)["kind"], "report")
+        result = sold.advance()
         self.assertEqual(result.utilities, (hi - 42, 0, 42))
         self.assertEqual(result.outcome.balance("Coin", "Seller"), 42)
         self.assertEqual(result.outcome.balance("Lot", "A"), 1)

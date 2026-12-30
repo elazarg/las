@@ -7,6 +7,7 @@ strategy can still have finite support at every decision it reaches.
 from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from itertools import product
 from math import prod
 
@@ -23,6 +24,17 @@ class Evaluation:
     histories: int
     law: Counter
     expected: tuple | None
+    joint: Counter | None = None
+
+    @cached_property
+    def reports(self):
+        """Distribution of ordered reports, including plays with no matching event."""
+        if self.joint is None:
+            return None
+        totals = Counter()
+        for (_, seq), probability in self.joint.items():
+            totals[seq] += probability
+        return totals
 
 
 @dataclass(frozen=True)
@@ -54,10 +66,11 @@ class _Policies:
         return self.laws[slot]
 
 
-def _evaluate(game, policies, switch=None):
+def _evaluate(game, policies, report, switch=None):
     budget = limits.current()
     law = Counter()
     histories = 0
+    joint_law = Counter() if report is not None else None
 
     def visit(position, mass, rounds, remaining):
         nonlocal histories
@@ -66,6 +79,9 @@ def _evaluate(game, policies, switch=None):
             budget.admit(histories)
             row = project(position.outcome, position.utilities, rounds)
             law[row] += mass
+            if joint_law is not None:
+                sequence = View(runtime.reports(position.outcome, report))
+                joint_law[row, sequence] += mass
             return
         if not remaining:
             raise limits.Inconclusive(f"step limit {budget.steps} exceeded")
@@ -92,22 +108,22 @@ def _evaluate(game, policies, switch=None):
     if not isinstance(game, FormGame):
         expected = tuple(sum(row.utilities[i] * p for row, p in law.items())
                          for i in range(len(game.players)))
-    return Evaluation(histories, law, expected)
+    return Evaluation(histories, law, expected, joint_law)
 
 
 @limits.exact
-def evaluate(game, profile=equally_likely):
+def evaluate(game, profile=equally_likely, *, report=None):
     """Only visited choices are evaluated. This is not an audit of all moves."""
-    return _evaluate(game, _Policies(profile))
+    return _evaluate(game, _Policies(profile), report)
 
 
 @limits.exact
-def deviate(game, profile, player, alternative):
+def deviate(game, profile, player, alternative, *, report=None):
     """Compare one specified change while keeping each other policy fixed."""
     require(not isinstance(game, FormGame), "attach a valuation before comparing deviations")
     require(player in game.players, "choose a player from " + ", ".join(game.players))
     policies = _Policies(profile)
-    baseline = _evaluate(game, policies)
-    changed = _evaluate(game, policies, (player, alternative))
+    baseline = _evaluate(game, policies, report)
+    changed = _evaluate(game, policies, report, (player, alternative))
     i = game.players.index(player)
     return Deviation(player, baseline, changed, changed.expected[i] - baseline.expected[i])

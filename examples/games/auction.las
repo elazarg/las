@@ -17,6 +17,8 @@ game auction(A, B, Seller):
     pay("Coin", winner, Seller, price)
     pay("Lot", Seller, winner, 1)
     show((A, B, Seller), "sold", (winner, price))
+    winner_value = a if winner == A else b
+    report("loss", max((a, b)) - winner_value)
     return payoff(A=a - price if winner == A else 0,
                   B=b - price if winner == B else 0,
                   Seller=price)
@@ -24,3 +26,7 @@ game auction(A, B, Seller):
 
 strategy truthful(player, prompt, menu, view):
     return last(view, "value")
+
+
+strategy bid_zero(player, prompt, menu, view):
+    return 0

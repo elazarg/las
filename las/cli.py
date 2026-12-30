@@ -10,7 +10,7 @@ import sys
 
 from . import api, audit, description, efg, evaluation, interchange, limits, render, runtime, spaces
 from .contracts import contract, funding, relink
-from .effects import Tick
+from .effects import Report, Tick
 from .kernel import InvalidGame, Reward, Round, Show, Transfer, equally_likely
 from .play import interactive
 from .values import require
@@ -46,6 +46,9 @@ def _event(row):
     if isinstance(effect, Tick):
         at = ".".join(effect.table)
         return f"tick {effect.periods}" + (f" at {at}" if at else "")
+    if isinstance(effect, Report):
+        at = ".".join(effect.table)
+        return f"report {effect.name} = {render.value(effect.value)}" + (f" at {at}" if at else "")
     return str(effect)
 
 
@@ -71,7 +74,7 @@ def simulate(table, strategy, label, args):
                           "parameters": {p.name: interchange.data(p.value) for p in table.parameters},
                           "seed": args.seed, "runs": samples}, indent=2))
         return
-    scores, stopped = Counter(), 0
+    scores, readings, stopped = Counter(), Counter(), 0
     for i in range(args.runs):
         if args.trace:
             print(f"Referee trace {i + 1}")
@@ -82,6 +85,10 @@ def simulate(table, strategy, label, args):
                    else audit.View((play.outcome.result,))] += 1
         else:
             stopped += 1
+        if args.report is not None:
+            done = isinstance(play, runtime.Result)
+            state = play.outcome if done else play.state
+            readings[done, audit.View(runtime.reports(state, args.report))] += 1
     print(f"{label} sample. {args.runs} runs, {args.runs - stopped} finished, {stopped} unfinished.")
     if scores:
         form = isinstance(game, api.FormGame)
@@ -89,6 +96,10 @@ def simulate(table, strategy, label, args):
         for result, count in scores.most_common():
             text = render.value(result[0]) if form else "  ".join(map(str, result))
             print(f"  {count}    {text}")
+    if readings:
+        print(f"Counts by report sequence for {args.report}")
+        for (done, values), count in readings.most_common():
+            print(f"  {count}    {'finished' if done else 'prefix'}    {render.value(tuple(values))}")
 
 
 def inspect_rounds(game):
@@ -207,26 +218,30 @@ def _strategy(symbols, name):
 
 def evaluate(game, strategy, label, symbols, args):
     if args.deviation is None:
-        reports = [(label, evaluation.evaluate(game, strategy))]
+        results = [(label, evaluation.evaluate(game, strategy, report=args.report))]
         change = None
     else:
         actor, eq, name = args.deviation.partition("=")
         require(eq and actor and name, "expected --deviation Role=strategy")
-        change = evaluation.deviate(game, strategy, actor, _strategy(symbols, name))
-        reports = [(label, change.baseline), (f"{actor} switches to {name}", change.changed)]
+        change = evaluation.deviate(game, strategy, actor, _strategy(symbols, name), report=args.report)
+        results = [(label, change.baseline), (f"{actor} switches to {name}", change.changed)]
     print("Exact for these policies. Only histories with positive probability were visited.")
-    for title, report in reports:
-        print(f"{title}    {report.histories} reached histories")
-        if report.expected is not None:
+    for title, result in results:
+        print(f"{title}    {result.histories} reached histories")
+        if result.expected is not None:
             print("  Expected payoff    " + "    ".join(
-                f"{p} {u}" for p, u in zip(game.players, report.expected)))
-        if args.outcomes or report.expected is None:
+                f"{p} {u}" for p, u in zip(game.players, result.expected)))
+        if args.outcomes or result.expected is None:
             totals = Counter()
-            for row, mass in report.law.items():
+            for row, mass in result.law.items():
                 totals[row.returned if row.utilities is None else row.utilities] += mass
             for row, mass in totals.most_common():
-                text = render.value(row[0]) if report.expected is None else "  ".join(map(str, row))
+                text = render.value(row[0]) if result.expected is None else "  ".join(map(str, row))
                 print(f"  {mass}    {text}")
+        if result.reports is not None:
+            print(f"  Probabilities of report sequences for {args.report}")
+            for values, mass in result.reports.most_common():
+                print(f"  {mass}    {render.value(tuple(values))}")
     if change is not None:
         print(f"{change.player}    gain from this change {change.gain}")
 
@@ -339,6 +354,7 @@ def main(argv=None):
         if action == "analyze":
             cmd.add_argument("--at", help="conditional values at this prompt")
         if action == "evaluate":
+            cmd.add_argument("--report", metavar="LABEL", help="show the law of a private report sequence")
             cmd.add_argument("--deviation", metavar="ROLE=STRATEGY",
                              help="compare one unilateral change to the supplied profile")
             cmd.add_argument("--outcomes", action="store_true", help="show exact outcome probabilities")
@@ -352,6 +368,7 @@ def main(argv=None):
             output = cmd.add_mutually_exclusive_group()
             output.add_argument("--trace", action="store_true", help="print the private referee trace")
             output.add_argument("--json", action="store_true", help="write private play records as JSON")
+            output.add_argument("--report", metavar="LABEL", help="count private report sequences")
         if action == "check":
             cmd.add_argument("--outcomes", action="store_true", help="count histories by result")
             cmd.add_argument("--timing", action="store_true",

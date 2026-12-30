@@ -67,9 +67,21 @@ class Commands(Case):
                                                       inconclusive=True))
         self.assertIn("while True", self.run_cli("describe", path))
         inventory = json.loads(self.run_cli("describe", GAMES / "auction.las", "--json"))
-        self.assertEqual(inventory["strategies"], ["truthful"])
+        self.assertEqual(inventory["strategies"], ["truthful", "bid_zero"])
         self.assertEqual(inventory["funds"][-1], {"asset": "Lot", "owner": "Seller", "amount": 1})
         self.assertIn("call", self.run_cli("describe", GAMES / "odds.las", "--json"))
+
+    def test_private_report_laws_and_samples(self):
+        file = GAMES / "auction.las"
+        flags = ("--report", "loss", "--strategy", "truthful")
+        one = self.run_cli("evaluate", file, *flags, "--param", "cap=2", "--deviation", "A=bid_zero")
+        self.assertIn("1    (0,)", one)
+        self.assertIn("1/9    (1,)", one)
+        self.assertIn("3    finished    (0,)", self.run_cli("simulate", file, *flags, "--runs", 3))
+        self.assertIn("1    prefix    ()", self.run_cli("simulate", file, *flags, "--steps", 4))
+        trace = self.run_cli("simulate", file, "--strategy", "truthful", "--trace")
+        self.assertIn("report loss = 0", trace)
+        self.assertIn("report", self.run_cli("describe", file))
 
     def test_parameter_overrides(self):
         file = GAMES / "auction.las"

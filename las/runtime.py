@@ -10,10 +10,10 @@ from random import Random
 
 from . import spaces
 from .api import FormGame
-from .effects import Tick
+from .effects import Report, Tick
 from .kernel import (Domain, Done, Draw, Game, Outcome, Position, Reward, Round, Step,
                      _choices, _effect_scope, _initial, _outcome, equally_likely)
-from .values import accepts, action, checked, number, public, require
+from .values import accepts, action, checked, name, number, public, record, require
 
 
 def depth_first(visit, *root):
@@ -34,7 +34,7 @@ def transitions(game, node, state, observe, decisions, draws=lambda effect: effe
     records exact rational rewards with the same scope and delivery rules.
     """
     event = node.effect
-    if isinstance(event, Tick):
+    if isinstance(event, (Report, Tick)):
         updated = replace(state, trace=state.trace + ((event,),))
         return ((node.resume(None), updated, Fraction(1)),)
     if not isinstance(event, Reward):
@@ -48,6 +48,13 @@ def transitions(game, node, state, observe, decisions, draws=lambda effect: effe
 def elapsed(state, table=()):
     """Count declared periods in a position or outcome, optionally at a named table."""
     return sum(e.periods for e, *_ in state.trace if isinstance(e, Tick) and e.table == table)
+
+
+def reports(state, label):
+    """All values with this label, in order, retaining table names in a product."""
+    name(label)
+    return tuple(record(table=e.table, value=e.value) if e.table else e.value
+                 for e, *_ in state.trace if isinstance(e, Report) and e.name == label)
 
 
 @dataclass(frozen=True, slots=True)

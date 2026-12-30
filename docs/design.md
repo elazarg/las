@@ -91,6 +91,7 @@ third operation should leave the first two available.
 | `show` | Recipients, label and data | The labeled value if addressed to them |
 | `pay` | An asset, source, destination and funded amount | A delivery only if the game specifies one |
 | `reward` | A player, stream and signed exact amount | A delivery only if the game specifies one |
+| `report` | A label and value for a private analysis | No message or score |
 | `tick` | A positive integer number of periods | No physical or implicit clock |
 
 `to=` adds a disclosure, including after a joint request has closed.
@@ -228,6 +229,11 @@ ordered menu. Then it compares a finite table.
 * The coefficient of a key is the sum of the products of chance
   probabilities on its paths. Each legal action contributes a factor of
   one at this stage. The coefficients need not sum to one.
+
+[Private reports](records.md#measure-something-privately) are left out.
+A referee can log hidden data without changing any player's opportunities.
+An analyst who needs that information can request its joint distribution
+with the rows above under a specified profile.
 
 Why does this work for every strategy? Fix a result `z`. Every recorded
 answer gives its owner, the earlier part of their own history, the prompt

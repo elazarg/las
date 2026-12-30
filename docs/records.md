@@ -41,6 +41,7 @@ parameter values, profile and seed. Each element of `runs` is a separate play.
   analyst-only knowledge claims. A `show` names its recipients. A `pay`
   names an asset and both accounts. A `reward` names a player and score
   stream. A `tick` records periods on one game's clock.
+  A `report` retains a private measurement, its label and its table path.
 - `views` and `balances` show each role's own transcript and the ledger
   at the end of the recorded prefix. `rounds` counts completed decisions
   with simultaneous requests counted together.
@@ -51,6 +52,79 @@ parameter values, profile and seed. Each element of `runs` is a separate play.
 Recording uses the actual distributions supplied during play. A policy
 is called once for each of its decisions. A strategic choice with a
 uniform policy and a uniform chance event remain distinct in the log.
+
+## Measure something privately
+
+In [Auction](../examples/games/auction.las), the efficiency loss is
+the difference between the larger private value and the winner's
+value. The referee knows both values. Each bidder sees only their own
+and the announcement of the winner and price.
+
+~~~text
+winner_value = a if winner == A else b
+report("loss", max((a, b)) - winner_value)
+~~~
+
+`report` saves a value for the analyst. It sends no message and changes
+no payoff, balance, decision round or game clock. It counts as a referee
+event for stepping and replay. Use `show` to give a player information.
+Use `reward` to add an amount to a score stream.
+
+~~~sh
+./bin/las simulate examples/games/auction.las --strategy truthful --seed 7 --runs 20 --report loss
+./bin/las evaluate examples/games/auction.las --param cap=2 --report loss
+./bin/las evaluate examples/games/auction.las --param cap=2 --strategy truthful --report loss --deviation A=bid_zero
+~~~
+
+The first command samples twenty plays at the default size. The last
+two compute probabilities for the small instance. Here is what the
+policies imply when both values are uniform on 0, 1 and 2.
+
+| Bidding policies | Expected revenue | Loss 0 | Loss 1 | Loss 2 |
+|---|---:|---:|---:|---:|
+| Both uniform | 5/9 | 2/3 | 2/9 | 1/9 |
+| Both truthful | 5/9 | 1 | 0 | 0 |
+| A bids zero, B truthful | 0 | 8/9 | 1/9 | 0 |
+
+The first two rows have the same **distribution of prices**. In both
+cases bids are independent and uniform, and the price is their minimum.
+Only in the second row do the bids always send the lot to someone who
+values it most. In the last row loss occurs just when A values the lot
+at 2 and B at 1. At a B value of zero, A wins the tie.
+
+`--report loss` groups plays by their whole sequence of `loss` reports.
+A play with one report of zero gives `(0,)`. A play without a matching
+report gives `()`, even if the label was misspelled. A reported `None`
+gives `(None,)`. Each sequence gets the probability of its plays. This
+avoids giving long games more weight just because they log more events.
+Simulation lists unfinished prefixes separately.
+
+In Python, `runtime.reports(state, "loss")` accepts a position's `state`
+or a completed `outcome`. Each value from a component of `together`
+comes with its table path in a `record(table=..., value=...)`. In an
+exact evaluation `reports` gives the distribution of sequences.
+`joint` preserves how a report relates to the views, scores and
+balances on the same play.
+
+~~~python
+from fractions import Fraction
+from las.api import entry
+from las.evaluation import evaluate
+
+game = entry("examples/games/auction.las", parameters={"cap": 2}).game
+result = evaluate(game, report="loss")
+assert result.reports[(1,)] == Fraction(2, 9)
+for row, (loss,) in result.joint:
+    views = dict(row.views)
+    a = views["A"][0][2]
+    b = views["B"][0][2]
+    assert sum(row.utilities) + loss == max(a, b)
+~~~
+
+A private log can change without changing the game played by the
+participants. `compare` and `relink` omit these reports, and the
+Gambit export omits them too. Check the report law separately if a
+client needs a particular statistic.
 
 ## Return to a decision
 

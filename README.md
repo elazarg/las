@@ -83,7 +83,8 @@ Nash equilibrium **for this instance**. The default cap remains a trillion.
   returns **inconclusive**, exit code 3. A rule violation returns code 2.
 
 Use `simulate --json` to save a private play with its moves, signals,
-probabilities, payments and scores. [Branch from a saved play](docs/records.md)
+probabilities, payments and scores. [Branch from a saved play](docs/records.md#return-to-a-decision),
+[measure auction efficiency without revealing values](docs/records.md#measure-something-privately)
 or use the [referee API](docs/las.md#python-interface).
 
 [Play Chase](docs/chase.md) for a larger example. Two players move on
